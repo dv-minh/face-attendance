@@ -18,7 +18,7 @@ Làm tuần tự theo Phase; nếu thiếu thời gian, các Phase đã xong v�
 - Đọc: `docs/features.md` § Lưu ý giao diện Streamlit, § Xuyên suốt, § Phase 3, § Luồng sử dụng (Ảnh mẫu); `docs/data-model.md` (toàn bộ); `docs/recognition.md` § Lưu ý tọa độ và màu, § Ba ngưỡng trong config.py.
 
 ## Phase 4 – Tra cứu & Khiếu nại
-- [ ] Hoàn thành · FR-13, FR-14, FR-15, phần còn lại của FR-12, FR-17 (duyệt khiếu nại, dùng làm ảnh mẫu)
+- [x] Hoàn thành · FR-13, FR-14, FR-15, phần còn lại của FR-12, FR-17 (duyệt khiếu nại, dùng làm ảnh mẫu)
 - File: `core/services/claims.py`, `core/services/attendance.py` (FR-12: hủy khiếu nại khi xóa ảnh), `ui/pages/sessions.py`, `ui/pages/claims.py`, `app.py` (đăng ký trang), `tests/test_claims.py`, `tests/test_attendance.py` (bổ sung ca xóa ảnh có khiếu nại).
 - Đọc: `docs/features.md` § Lưu ý giao diện Streamlit, § Xuyên suốt, § Phase 4, § Luồng sử dụng (Khiếu nại), § Giả định; `docs/data-model.md` (toàn bộ).
 

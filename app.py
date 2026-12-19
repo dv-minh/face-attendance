@@ -31,13 +31,15 @@ def main() -> None:
         logout_page(home)
 
     profile = st.Page("ui/pages/profile.py", title="Thông tin cá nhân", icon="🙋")
+    sessions = st.Page("ui/pages/sessions.py", title="Kết quả điểm danh", icon="📋")
     if is_admin():
         pages = {
-            "": [home, profile],
+            "": [home, sessions, profile],
             "Quản trị": [
                 st.Page("ui/pages/take_attendance.py", title="Điểm danh", icon="📸"),
                 st.Page("ui/pages/classes.py", title="Lớp và sinh viên", icon="🏫"),
                 st.Page("ui/pages/templates.py", title="Ảnh mẫu", icon="🖼️"),
+                st.Page("ui/pages/claims.py", title="Khiếu nại", icon="📨"),
                 st.Page(logout, title="Đăng xuất", icon="🚪", url_path="logout"),
             ],
         }
@@ -45,6 +47,7 @@ def main() -> None:
         pages = {
             "": [
                 home,
+                sessions,
                 profile,
                 st.Page(login_page, title="Đăng nhập admin", icon="🔐", url_path="login"),
             ],

@@ -89,7 +89,7 @@ def _get_student(db: Session, student_id: int) -> Student:
     return student
 
 
-def _check_slot(slot: int) -> None:
+def check_slot(slot: int) -> None:
     if not 1 <= slot <= config.TEMPLATE_SLOTS:
         raise ServiceError(f"Ô ảnh mẫu phải từ 1 đến {config.TEMPLATE_SLOTS}.")
 
@@ -99,6 +99,14 @@ def _active_by_slot(db: Session, student_id: int) -> dict[int, FaceTemplate]:
         FaceTemplate.student_id == student_id, FaceTemplate.is_active.is_(True)
     )
     return {template.slot: template for template in db.scalars(query)}
+
+
+def active_embeddings(db: Session, student_id: int) -> dict[int, np.ndarray]:
+    """Vector của các ô đang có ảnh, theo số ô."""
+    return {
+        slot: blob_to_embedding(template.embedding)
+        for slot, template in sorted(_active_by_slot(db, student_id).items())
+    }
 
 
 def get_student_slots(db: Session, student_id: int) -> list[SlotView]:
@@ -154,7 +162,7 @@ def list_photo_faces(db: Session, photo_id: int) -> list[FaceCandidate]:
 # ---------- Thay ô ----------
 
 
-def _replace_slot(
+def replace_slot(
     db: Session,
     student_id: int,
     slot: int,
@@ -163,7 +171,7 @@ def _replace_slot(
     source: str,
     reason: str,
 ) -> FaceTemplate:
-    """Thay ô: bản cũ giữ lại với is_active = False, ghi lịch sử (FR-17)."""
+    """Thay ô: bản cũ giữ lại với is_active = False, ghi lịch sử (FR-17); chưa commit."""
     old = _active_by_slot(db, student_id).get(slot)
     if old is not None:
         old.is_active = False
@@ -198,7 +206,7 @@ def _replace_slot(
 
 def assign_detected_face(db: Session, face_id: int, student_id: int, slot: int) -> FaceTemplate:
     """Admin lấy một mặt trong ảnh buổi học làm ảnh mẫu, thay ô trực tiếp (FR-05)."""
-    _check_slot(slot)
+    check_slot(slot)
     face = db.get(DetectedFace, face_id)
     if face is None:
         raise ServiceError("Không tìm thấy mặt này.")
@@ -208,7 +216,7 @@ def assign_detected_face(db: Session, face_id: int, student_id: int, slot: int) 
     assert session is not None
     if _get_student(db, student_id).class_id != session.class_id:
         raise ServiceError("Sinh viên không thuộc lớp của ảnh này.")
-    template = _replace_slot(
+    template = replace_slot(
         db,
         student_id,
         slot,
@@ -244,12 +252,12 @@ def assign_uploaded_face(
     db: Session, face: UploadedFace, student_id: int, slot: int
 ) -> FaceTemplate:
     """Lưu ảnh mặt đã cắt và thay ô trực tiếp (FR-05, nguồn ảnh upload mới)."""
-    _check_slot(slot)
+    check_slot(slot)
     _get_student(db, student_id)
     key = storage.new_key("templates")
     storage.save(key, face.crop_jpeg)
     try:
-        template = _replace_slot(
+        template = replace_slot(
             db, student_id, slot, face.embedding, key, "class_photo", "Lấy từ ảnh upload"
         )
         db.commit()
@@ -267,7 +275,7 @@ def submit_request(
     db: Session, engine: "FaceEngine", student_id: int, slot: int, data: bytes
 ) -> TemplateRequest:
     """Sinh viên gửi ảnh cho một ô; ảnh phải có đúng 1 mặt; yêu cầu cũ đang chờ bị thay (FR-07)."""
-    _check_slot(slot)
+    check_slot(slot)
     _get_student(db, student_id)
     try:
         image = imaging.decode_image(data)
@@ -365,7 +373,7 @@ def _get_pending(db: Session, request_id: int) -> TemplateRequest:
 def approve_request(db: Session, request_id: int) -> FaceTemplate:
     """Duyệt: thay ô bằng ảnh mới, ảnh cũ vẫn giữ trong lịch sử (FR-08)."""
     request = _get_pending(db, request_id)
-    template = _replace_slot(
+    template = replace_slot(
         db,
         request.student_id,
         request.slot,
