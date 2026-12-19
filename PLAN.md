@@ -13,7 +13,7 @@ Làm tuần tự theo Phase; nếu thiếu thời gian, các Phase đã xong v�
 - Đọc: `docs/features.md` § Lưu ý giao diện Streamlit, § Xuyên suốt, § Phase 2, § Luồng sử dụng (Khởi tạo lớp, Điểm danh), § Giả định; `docs/data-model.md` (toàn bộ); `docs/recognition.md` (toàn bộ, trừ § Chỉ thêm khi kiểm thử cho thấy lỗi).
 
 ## Phase 3 – Ảnh mẫu
-- [ ] Hoàn thành · FR-04, FR-05, FR-06, FR-07, FR-08, FR-17 (phần ảnh mẫu)
+- [x] Hoàn thành · FR-04, FR-05, FR-06, FR-07, FR-08, FR-17 (phần ảnh mẫu)
 - File: `core/services/templates.py`, `ui/pages/templates.py`, `ui/pages/profile.py`, `app.py` (đăng ký trang), `tests/test_templates.py`.
 - Đọc: `docs/features.md` § Lưu ý giao diện Streamlit, § Xuyên suốt, § Phase 3, § Luồng sử dụng (Ảnh mẫu); `docs/data-model.md` (toàn bộ); `docs/recognition.md` § Lưu ý tọa độ và màu, § Ba ngưỡng trong config.py.
 

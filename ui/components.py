@@ -37,36 +37,69 @@ def class_label(class_: Class) -> str:
     return f"{class_.name} ({class_.course_code} · {class_.semester})"
 
 
+def _persisted_widget_key(key: str, valid: list[int], default: int | None) -> str:
+    """Key cho widget, giá trị thật lưu ở `key` (không phải key của widget).
+
+    Streamlit xóa trạng thái của widget không hiện trong lần chạy (ví dụ khi đổi trang),
+    nên lựa chọn được chép sang `key` để đổi trang vẫn giữ nguyên.
+    """
+    widget_key = f"{key}__widget"
+    if st.session_state.get(key) not in valid:
+        st.session_state[key] = default
+    st.session_state[widget_key] = st.session_state[key]
+    return widget_key
+
+
+def _remember(key: str) -> None:
+    st.session_state[key] = st.session_state[f"{key}__widget"]
+
+
 def select_class(db: Session, key: str = "class_id") -> Class | None:
-    """Chọn lớp; giá trị nhớ trong session_state nên đổi trang vẫn giữ lớp đang chọn."""
+    """Chọn lớp; lựa chọn được giữ khi đổi trang."""
     class_list = classes.list_classes(db)
     if not class_list:
         st.info("Chưa có lớp nào.")
         return None
     by_id = {class_.id: class_ for class_ in class_list}
-    if st.session_state.get(key) not in by_id:
-        st.session_state[key] = class_list[0].id
     class_id = st.selectbox(
-        "Lớp", options=list(by_id), format_func=lambda cid: class_label(by_id[cid]), key=key
+        "Lớp",
+        options=list(by_id),
+        format_func=lambda cid: class_label(by_id[cid]),
+        key=_persisted_widget_key(key, list(by_id), class_list[0].id),
+        on_change=_remember,
+        args=(key,),
     )
     return by_id[class_id]
 
 
 def select_student(
-    students: list[Student], label: str = "Sinh viên", key: str | None = None
+    students: list[Student], label: str = "Sinh viên", key: str = ""
 ) -> Student | None:
-    """Chọn sinh viên, luôn hiện "mã số – họ tên" (FR-03)."""
+    """Chọn sinh viên, luôn hiện "mã số – họ tên" (FR-03).
+
+    Có `key` thì lựa chọn được giữ khi đổi trang; mặc định chưa chọn ai.
+    """
     if not students:
         st.info("Lớp chưa có sinh viên.")
         return None
     by_id = {student.id: student for student in students}
+    # Có key: giá trị ban đầu lấy từ session_state, không truyền index để tránh cảnh báo
+    # "đặt giá trị hai lần" của Streamlit; không có key: index=None (chưa chọn ai).
+    state = (
+        {
+            "key": _persisted_widget_key(key, list(by_id), None),
+            "on_change": _remember,
+            "args": (key,),
+        }
+        if key
+        else {"index": None}
+    )
     student_id = st.selectbox(
         label,
         options=list(by_id),
         format_func=lambda sid: classes.student_label(by_id[sid]),
-        index=None,
         placeholder="Gõ mã số hoặc tên để tìm",
-        key=key,
+        **state,
     )
     return by_id.get(student_id) if student_id is not None else None
 
@@ -125,6 +158,11 @@ def photo_with_faces(photo: attendance.PhotoView) -> None:
         key=f"photo-{photo.photo_id}",
         config={"displayModeBar": False, "scrollZoom": False},
     )
+
+
+def stored_image(image_key: str) -> bytes:
+    """JPEG của ảnh đã lưu (ảnh mặt, ảnh mẫu) để đưa vào st.image; có cache theo key."""
+    return _display_image(image_key).jpeg
 
 
 def table_height(row_count: int, max_height: int = LIST_HEIGHT) -> int:

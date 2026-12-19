@@ -1,0 +1,276 @@
+"""Admin: lấp ô ảnh mẫu từ ảnh lớp (FR-05), duyệt yêu cầu thay ảnh của sinh viên (FR-08)."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import streamlit as st
+
+from core import config
+from core.db.models import Student
+from core.services import ServiceError, attendance, classes, templates
+from ui.components import (
+    db_session,
+    get_face_engine,
+    photo_with_faces,
+    select_class,
+    select_student,
+    stored_image,
+)
+
+VIEWS = ["Lấp ô từ ảnh lớp", "Duyệt yêu cầu"]
+SOURCES = ["Ảnh buổi đã điểm danh", "Upload ảnh mới"]
+_VIEW_KEY = "templates_view"
+_SOURCE_KEY = "templates_source"
+_UPLOADED_KEY = "templates_uploaded_faces"
+CROP_WIDTH = 96  # bề rộng ảnh mặt trong lưới chọn
+PREVIEW_WIDTH = 144  # ảnh mặt đang chọn để gán
+
+
+@dataclass(frozen=True)
+class FaceOption:
+    face_no: int
+    image: bytes
+    label: str  # tên đã nhận ra hoặc "chưa xác định"; ảnh upload mới thì để trống
+
+
+Assign = Callable[[int, int, int], None]  # (vị trí mặt trong danh sách, student_id, ô)
+
+
+def _flash(message: str) -> None:
+    st.session_state["flash"] = message
+
+
+def _slot_choice(student: Student, key: str) -> int:
+    """Chọn ô, ghi rõ ô nào đã có ảnh (sẽ bị thay); mặc định là ô trống đầu tiên."""
+    with db_session() as db:
+        slots = templates.get_student_slots(db, student.id)
+    filled = {slot.slot for slot in slots if slot.image_key}
+    empty = [slot.slot for slot in slots if slot.slot not in filled]
+    options = [slot.slot for slot in slots]
+    return st.radio(
+        "Ô ảnh mẫu",
+        options=options,
+        index=options.index(empty[0]) if empty else 0,
+        format_func=lambda n: f"Ô {n} · {'đã có, sẽ thay' if n in filled else 'trống'}",
+        horizontal=True,
+        key=f"{key}_{student.id}",
+    )
+
+
+def _assign_form(
+    faces: list[FaceOption], students: list[Student], assign: Assign, key: str
+) -> None:
+    """Chọn số mặt → sinh viên → ô, rồi gán; bên dưới là lưới các mặt đã đánh số."""
+    if not faces:
+        st.info("Ảnh này không có mặt nào.")
+        return
+    by_no = {face.face_no: index for index, face in enumerate(faces)}
+    face_no = st.selectbox(
+        "Mặt số",
+        options=list(by_no),
+        format_func=lambda n: (
+            f"Mặt số {n}" + (f" · {faces[by_no[n]].label}" if faces[by_no[n]].label else "")
+        ),
+        key=f"{key}_face",
+    )
+    preview, form = st.columns([1, 3])
+    preview.image(faces[by_no[face_no]].image, width=PREVIEW_WIDTH)
+    with form:
+        student = select_student(students, key=f"{key}_student")
+        if student is not None:
+            slot = _slot_choice(student, key=f"{key}_slot")
+            if st.button("Gán vào ô", type="primary", key=f"{key}_assign"):
+                try:
+                    assign(by_no[face_no], student.id, slot)
+                except ServiceError as error:
+                    st.error(str(error))
+                else:
+                    _flash(
+                        f"Đã gán mặt số {face_no} cho {classes.student_label(student)} "
+                        f"vào ô {slot}."
+                    )
+                    st.rerun()
+
+    st.caption("Các mặt trong ảnh")
+    with st.container(height=420):
+        grid = st.columns(6)
+        for index, face in enumerate(faces):
+            grid[index % 6].image(face.image, caption=f"Số {face.face_no}", width=CROP_WIDTH)
+
+
+def _from_session(class_id: int, students: list[Student]) -> None:
+    with db_session() as db:
+        sessions = attendance.list_sessions(db, class_id)
+    if not sessions:
+        st.info("Lớp chưa có buổi nào được điểm danh.")
+        return
+    dates = {session.id: session.session_date for session in sessions}
+    left, right = st.columns(2)
+    session_id = left.selectbox(
+        "Buổi học", options=list(dates), format_func=lambda sid: f"{dates[sid]:%d/%m/%Y}"
+    )
+    with db_session() as db:
+        result = attendance.get_session_result(db, session_id)
+    if not result.photos:
+        st.info("Buổi này không còn ảnh nào.")
+        return
+    photos = {photo.photo_id: (index, photo) for index, photo in enumerate(result.photos, 1)}
+    photo_id = right.selectbox(
+        "Ảnh",
+        options=list(photos),
+        format_func=lambda pid: f"Ảnh {photos[pid][0]} · {len(photos[pid][1].faces)} mặt",
+    )
+    with db_session() as db:
+        candidates = templates.list_photo_faces(db, photo_id)
+
+    def assign(index: int, student_id: int, slot: int) -> None:
+        with db_session() as db:
+            templates.assign_detected_face(db, candidates[index].face_id, student_id, slot)
+
+    photo_column, form_column = st.columns([3, 2], gap="large")
+    with photo_column:
+        photo_with_faces(photos[photo_id][1])
+        st.caption("Chạm vào khung để xem số mặt.")
+    with form_column:
+        options = [FaceOption(c.face_no, stored_image(c.crop_key), c.label) for c in candidates]
+        _assign_form(options, students, assign, key=f"session_{photo_id}")
+
+
+def _from_upload(students: list[Student]) -> None:
+    file = st.file_uploader("Ảnh lớp", type=["jpg", "jpeg", "png", "webp"])
+    if file is None:
+        st.session_state.pop(_UPLOADED_KEY, None)
+        return
+    stored = st.session_state.get(_UPLOADED_KEY)
+    if stored is None or stored[0] != file.file_id:
+        if not st.button("Tìm mặt trong ảnh", type="primary"):
+            return
+        try:
+            with st.spinner("Đang tìm mặt..."):
+                faces = templates.detect_uploaded_faces(get_face_engine(), file.getvalue())
+        except ServiceError as error:
+            st.error(str(error))
+            return
+        # Giữ kết quả trong phiên: ảnh chưa được lưu cho tới khi gán vào ô.
+        stored = (file.file_id, faces)
+        st.session_state[_UPLOADED_KEY] = stored
+    faces = stored[1]
+
+    def assign(index: int, student_id: int, slot: int) -> None:
+        with db_session() as db:
+            templates.assign_uploaded_face(db, faces[index], student_id, slot)
+
+    options = [FaceOption(face.face_no, face.crop_jpeg, "") for face in faces]
+    with st.columns([3, 2])[0]:
+        _assign_form(options, students, assign, key=f"upload_{file.file_id}")
+
+
+def _fill_section(class_id: int) -> None:
+    st.caption(
+        "Gán từng mặt cho sinh viên; ô đã có ảnh sẽ bị thay ngay (ảnh cũ vẫn giữ trong lịch sử). "
+        "Ảnh mẫu mới có tác dụng với các buổi xử lý sau."
+    )
+    with db_session() as db:
+        students = classes.list_students(db, class_id)
+    if not students:
+        st.info("Lớp chưa có sinh viên.")
+        return
+    st.session_state.setdefault(_SOURCE_KEY, SOURCES[0])
+    source = st.segmented_control("Nguồn ảnh", options=SOURCES, key=_SOURCE_KEY)
+    if source == SOURCES[1]:
+        _from_upload(students)
+    else:
+        _from_session(class_id, students)
+
+
+def _review(request_id: int, approve: bool, message: str) -> None:
+    try:
+        with db_session() as db:
+            if approve:
+                templates.approve_request(db, request_id)
+            else:
+                templates.reject_request(db, request_id)
+    except ServiceError as error:
+        st.error(str(error))
+        return
+    _flash(message)
+    st.rerun()
+
+
+def _review_section(requests: list[templates.RequestView]) -> None:
+    if not requests:
+        st.info("Không có yêu cầu nào đang chờ duyệt.")
+        return
+    for request in requests:
+        with st.container(border=True):
+            st.markdown(
+                f"**{request.student_label}** · ô {request.slot} · "
+                f"gửi lúc {request.created_at:%H:%M %d/%m/%Y}"
+            )
+            new_column, current_column, info_column = st.columns([1, 1, 2])
+            new_column.image(stored_image(request.image_key), caption="Ảnh mới", width=160)
+            if request.current_image_key:
+                current_column.image(
+                    stored_image(request.current_image_key),
+                    caption=f"Ảnh hiện tại ô {request.slot}",
+                    width=160,
+                )
+            else:
+                current_column.caption(f"Ô {request.slot} chưa có ảnh.")
+            with info_column:
+                if request.similarities:
+                    st.write(
+                        "Độ giống với ảnh mẫu đang có: "
+                        + " · ".join(
+                            f"ô {s.slot}: {s.similarity:.2f}" for s in request.similarities
+                        )
+                    )
+                else:
+                    st.write("Sinh viên chưa có ảnh mẫu nào để so.")
+                if request.low_similarity:
+                    st.warning(
+                        "Ảnh mới không giống ảnh mẫu nào "
+                        f"(dưới {config.TEMPLATE_SIMILARITY_WARN:.2f}). "
+                        "Kiểm tra có đúng người không trước khi duyệt."
+                    )
+                approve_column, reject_column = st.columns(2)
+                if approve_column.button(
+                    "Duyệt, thay ô", type="primary", key=f"approve_{request.request_id}"
+                ):
+                    _review(
+                        request.request_id,
+                        approve=True,
+                        message=f"Đã thay ô {request.slot} của {request.student_label}.",
+                    )
+                if reject_column.button("Từ chối", key=f"reject_{request.request_id}"):
+                    _review(
+                        request.request_id,
+                        approve=False,
+                        message=f"Đã từ chối yêu cầu của {request.student_label}.",
+                    )
+
+
+def templates_page() -> None:
+    st.title("Ảnh mẫu")
+    if message := st.session_state.pop("flash", None):
+        st.success(message)
+
+    with st.columns([2, 1])[0], db_session() as db:
+        class_ = select_class(db)
+    if class_ is None:
+        return
+    with db_session() as db:
+        requests = templates.list_pending_requests(db, class_.id)
+
+    st.session_state.setdefault(_VIEW_KEY, VIEWS[0])
+    # Nhãn cố định để giữ lựa chọn qua các lần chạy lại; số yêu cầu ghi ở dòng bên dưới.
+    view = st.segmented_control("Mục", options=VIEWS, key=_VIEW_KEY, label_visibility="collapsed")
+    if requests:
+        st.caption(f"Có {len(requests)} yêu cầu thay ảnh đang chờ duyệt.")
+    if view == VIEWS[1]:
+        _review_section(requests)
+    else:
+        _fill_section(class_.id)
+
+
+templates_page()
