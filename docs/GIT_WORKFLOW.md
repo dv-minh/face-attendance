@@ -12,7 +12,7 @@ Phần mô tả (commit, PR) viết bằng tiếng Việt, rõ ràng, dễ hiể
 
 - Branch: `feat/<short-description>`, ví dụ `feat/take-attendance`
 - Commit: `feat: <mô tả tiếng Việt>`, ví dụ `feat: thêm so khớp khuôn mặt bằng cosine`
-- PR: tiêu đề và nội dung bằng tiếng Việt, nêu đã làm gì và vì sao.
+- PR: tiêu đề bằng tiếng Anh, theo dạng `feat: <short description>`; nội dung bằng tiếng Việt, nêu đã làm gì và vì sao.
 
 ## Trình tự
 
