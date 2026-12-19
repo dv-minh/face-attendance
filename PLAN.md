@@ -3,7 +3,7 @@
 Làm tuần tự theo Phase; nếu thiếu thời gian, các Phase đã xong vẫn dùng được độc lập. Tên section ở dòng "Đọc" là tiêu đề trong file `docs/`.
 
 ## Phase 1 – Nền móng
-- [ ] Hoàn thành · FR-01
+- [x] Hoàn thành · FR-01
 - File: `core/config.py`, `core/storage.py`, `core/db/models.py` (đủ 11 bảng ngay từ đầu), `core/db/session.py`, `core/recognition/imaging.py`, `core/recognition/engine.py`, `core/recognition/matching.py`, `ui/auth.py`, `app.py` (khung + `st.navigation`), `README.md` (môi trường conda, cách chạy), `tests/test_matching.py`.
 - Đọc: `docs/data-model.md` (toàn bộ); `docs/recognition.md` (toàn bộ, trừ § Chỉ thêm khi kiểm thử cho thấy lỗi); `docs/features.md` § Vai trò và đăng nhập, § Lưu ý giao diện Streamlit, § Phase 1.
 
