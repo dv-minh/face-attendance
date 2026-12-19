@@ -414,3 +414,28 @@ def get_session_result(db: Session, session_id: int) -> SessionResult:
         recognized_count=len(recognized_ids),
         unknown_count=len(unknown_keys),
     )
+
+
+@dataclass(frozen=True)
+class HistoryRow:
+    session_date: date
+    status: str
+    source: str
+
+
+def student_history(db: Session, student_id: int) -> list[HistoryRow]:
+    """Trạng thái điểm danh từng buổi của một sinh viên, buổi mới nhất trước (FR-06)."""
+    student = db.get(Student, student_id)
+    if student is None:
+        raise ServiceError("Không tìm thấy sinh viên.")
+    rows = {
+        row.session_id: row
+        for row in db.scalars(select(Attendance).where(Attendance.student_id == student_id))
+    }
+    history: list[HistoryRow] = []
+    for session in list_sessions(db, student.class_id):
+        row = rows.get(session.id)
+        # Chưa có bản ghi (thêm vào lớp sau khi buổi đã xử lý): tính vắng.
+        status, source = (row.status, row.source) if row else ("absent", "auto")
+        history.append(HistoryRow(session.session_date, status, source))
+    return history

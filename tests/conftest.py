@@ -38,7 +38,7 @@ class FakeEngine:
         ]
         self.queue.append(faces)
 
-    def detect(self, image: np.ndarray) -> list[FakeFace]:
+    def detect(self, image: np.ndarray, det_size: int | None = None) -> list[FakeFace]:
         return self.queue.pop(0)
 
 

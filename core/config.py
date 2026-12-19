@@ -55,6 +55,8 @@ ADMIN_PASSWORD: str = _env_str("ADMIN_PASSWORD", "")
 MODEL_NAME: str = _env_str("MODEL_NAME", "buffalo_l")
 MODEL_ROOT: Path = _env_path("MODEL_ROOT", Path.home() / ".insightface")
 DET_SIZE: int = _env_int("DET_SIZE", 1280)
+# Ảnh sinh viên tự chụp (1 mặt, chụp cận): det_size lớn làm sót mặt chiếm gần hết ảnh.
+TEMPLATE_DET_SIZE: int = _env_int("TEMPLATE_DET_SIZE", 640)
 
 # Ba ngưỡng cosine
 MATCH_THRESHOLD: float = _env_float("MATCH_THRESHOLD", 0.45)

@@ -30,18 +30,24 @@ def main() -> None:
     def logout() -> None:
         logout_page(home)
 
+    profile = st.Page("ui/pages/profile.py", title="Thông tin cá nhân", icon="🙋")
     if is_admin():
         pages = {
-            "": [home],
+            "": [home, profile],
             "Quản trị": [
                 st.Page("ui/pages/take_attendance.py", title="Điểm danh", icon="📸"),
                 st.Page("ui/pages/classes.py", title="Lớp và sinh viên", icon="🏫"),
+                st.Page("ui/pages/templates.py", title="Ảnh mẫu", icon="🖼️"),
                 st.Page(logout, title="Đăng xuất", icon="🚪", url_path="logout"),
             ],
         }
     else:
         pages = {
-            "": [home, st.Page(login_page, title="Đăng nhập admin", icon="🔐", url_path="login")],
+            "": [
+                home,
+                profile,
+                st.Page(login_page, title="Đăng nhập admin", icon="🔐", url_path="login"),
+            ],
         }
     st.navigation(pages).run()
 
