@@ -23,7 +23,7 @@ Làm tuần tự theo Phase; nếu thiếu thời gian, các Phase đã xong v�
 - Đọc: `docs/features.md` § Lưu ý giao diện Streamlit, § Xuyên suốt, § Phase 4, § Luồng sử dụng (Khiếu nại), § Giả định; `docs/data-model.md` (toàn bộ).
 
 ## Phase 5 – Chạy lại & Diff
-- [ ] Hoàn thành · FR-16, FR-17 (áp dụng chạy lại)
+- [x] Hoàn thành · FR-16, FR-17 (áp dụng chạy lại)
 - File: `core/services/attendance.py` (chạy lại, so khác biệt, áp dụng), `ui/pages/take_attendance.py` (nút chạy lại, bảng khác biệt, áp dụng/hủy), `tests/test_attendance.py` (bổ sung ca chạy lại).
 - Đọc: `docs/features.md` § Lưu ý giao diện Streamlit, § Xuyên suốt, § Phase 5, § Luồng sử dụng (Chạy lại); `docs/recognition.md` § Lưu ý tọa độ và màu, § Lần chạy, tính lại và chạy lại; `docs/data-model.md` (toàn bộ).
 

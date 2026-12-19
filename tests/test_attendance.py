@@ -234,3 +234,78 @@ def test_student_with_attendance_cannot_be_deleted(
         classes.delete_student(db, students["Chi"].id)
     with pytest.raises(ServiceError):
         classes.add_student(db, class_id, "SV01", "Trùng mã")
+
+
+# ---------- Chạy lại (FR-16) ----------
+
+
+def test_rerun_shows_diff_and_changes_nothing_until_applied(
+    db: Session,
+    engine: FakeEngine,
+    setup: tuple,
+    photo_bytes: bytes,
+    rng: np.random.Generator,
+    random_vector: Vector,
+) -> None:
+    class_id, students, faces = setup
+    # Lần đầu: An nhận ra, Chi chưa có ảnh mẫu, Bình sửa tay thành có mặt.
+    engine.push(near(faces["An"], rng), faces["Chi"])
+    session = attendance.add_photos(db, engine, class_id, DAY, [photo_bytes])
+    engine.push(random_vector())
+    attendance.add_photos(db, engine, class_id, DAY, [photo_bytes])
+    attendance.set_manual_status(db, session.id, students["Bình"].id, "present", "")
+    first_run = session.current_run_id
+    _, extra_photo = attendance.get_session_result(db, session.id).photos
+    attendance.delete_photo(db, extra_photo.photo_id)
+
+    # Bổ sung ảnh mẫu cho Chi, rồi chạy lại: chỉ ảnh chưa xóa được phát hiện lại.
+    add_template(db, students["Chi"].id, faces["Chi"])
+    engine.push(near(faces["An"], rng), faces["Chi"])
+    run_id = attendance.rerun_session(db, engine, session.id)
+    diff = attendance.compare_run(db, run_id)
+
+    assert engine.queue == []
+    assert [(c.label, c.old_status, c.new_status) for c in diff.changes] == [
+        ("SV03 – Chi", "absent", "present")
+    ]
+    assert [(c.label, c.source) for c in diff.kept] == [("SV02 – Bình", "manual")]
+    assert (diff.old_recognized, diff.new_recognized) == (1, 2)
+    # Chưa áp dụng: kết quả buổi không đổi.
+    db.refresh(session)
+    assert session.current_run_id == first_run
+    assert status_of(db, students["Chi"]) == ("absent", "auto")
+
+    attendance.apply_run(db, run_id)
+    db.refresh(session)
+    result = attendance.get_session_result(db, session.id)
+
+    assert session.current_run_id == run_id
+    assert status_of(db, students["Chi"]) == ("present", "auto")
+    assert status_of(db, students["Bình"]) == ("present", "manual")
+    assert [f.face_no for p in result.photos for f in p.faces] == [1, 2]
+    assert "Áp dụng chạy lại" in db.scalars(select(ChangeLog.reason)).all()
+    with pytest.raises(ServiceError):
+        attendance.apply_run(db, run_id)
+
+
+def test_rerun_cannot_be_applied_after_new_photos(
+    db: Session,
+    engine: FakeEngine,
+    setup: tuple,
+    photo_bytes: bytes,
+    rng: np.random.Generator,
+) -> None:
+    class_id, students, faces = setup
+    engine.push(near(faces["An"], rng))
+    session = attendance.add_photos(db, engine, class_id, DAY, [photo_bytes])
+    engine.push()
+    run_id = attendance.rerun_session(db, engine, session.id)
+
+    # Upload thêm sau khi chạy lại: lần chạy lại thiếu ảnh mới nên không được áp dụng.
+    engine.push(near(faces["Bình"], rng))
+    attendance.add_photos(db, engine, class_id, DAY, [photo_bytes])
+
+    with pytest.raises(ServiceError):
+        attendance.apply_run(db, run_id)
+    assert status_of(db, students["An"]) == ("present", "auto")
+    assert status_of(db, students["Bình"]) == ("present", "auto")

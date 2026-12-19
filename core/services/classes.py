@@ -94,16 +94,28 @@ def update_student(db: Session, student_id: int, student_code: str, full_name: s
     return student
 
 
+# Cột trỏ tới sinh viên: có dòng nào thì sinh viên đã có dữ liệu, không xóa được.
+_LINKED_COLUMNS = (
+    Attendance.student_id,
+    DetectedFace.student_id,
+    FaceTemplate.student_id,
+    TemplateRequest.student_id,
+    Claim.student_id,
+)
+
+
 def has_linked_data(db: Session, student_id: int) -> bool:
     """Sinh viên đã có điểm danh, mặt được gán, ảnh mẫu, yêu cầu hay khiếu nại nào chưa."""
-    linked_columns = (
-        Attendance.student_id,
-        DetectedFace.student_id,
-        FaceTemplate.student_id,
-        TemplateRequest.student_id,
-        Claim.student_id,
-    )
-    return any(db.scalar(select(exists().where(col == student_id))) for col in linked_columns)
+    return any(db.scalar(select(exists().where(col == student_id))) for col in _LINKED_COLUMNS)
+
+
+def linked_student_ids(db: Session, class_id: int) -> set[int]:
+    """Các sinh viên trong lớp đã có dữ liệu liên kết (một lần truy vấn mỗi bảng)."""
+    class_students = select(Student.id).where(Student.class_id == class_id)
+    linked: set[int] = set()
+    for col in _LINKED_COLUMNS:
+        linked.update(db.scalars(select(col).where(col.in_(class_students)).distinct()))
+    return linked
 
 
 def delete_student(db: Session, student_id: int) -> None:
