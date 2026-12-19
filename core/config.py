@@ -64,6 +64,7 @@ GROUP_THRESHOLD: float = _env_float("GROUP_THRESHOLD", 0.50)
 # Ảnh lưu trữ và hiển thị
 JPEG_QUALITY: int = _env_int("JPEG_QUALITY", 90)
 DISPLAY_MAX_SIDE: int = _env_int("DISPLAY_MAX_SIDE", 1280)
+THUMBNAIL_MAX_SIDE: int = _env_int("THUMBNAIL_MAX_SIDE", 320)
 FACE_CROP_MARGIN: float = _env_float("FACE_CROP_MARGIN", 0.25)
 
 # SQLite

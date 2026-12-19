@@ -22,14 +22,22 @@ def home_page() -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Điểm danh khuôn mặt", page_icon="📸")
+    st.set_page_config(page_title="Điểm danh khuôn mặt", page_icon="📸", layout="wide")
     _prepare_database()
 
     home = st.Page(home_page, title="Trang chủ", icon="🏠", default=True)
+
+    def logout() -> None:
+        logout_page(home)
+
     if is_admin():
         pages = {
             "": [home],
-            "Quản trị": [st.Page(logout_page, title="Đăng xuất", icon="🚪", url_path="logout")],
+            "Quản trị": [
+                st.Page("ui/pages/take_attendance.py", title="Điểm danh", icon="📸"),
+                st.Page("ui/pages/classes.py", title="Lớp và sinh viên", icon="🏫"),
+                st.Page(logout, title="Đăng xuất", icon="🚪", url_path="logout"),
+            ],
         }
     else:
         pages = {
