@@ -7,11 +7,11 @@
 
 ## Đặt tên
 
-Phần quy ước (tên branch, loại commit) viết bằng tiếng Anh, chữ thường, nối bằng dấu gạch ngang.
-Phần mô tả (commit, PR) viết bằng tiếng Việt, rõ ràng, dễ hiểu.
+Tên branch, tiêu đề commit và tiêu đề PR viết bằng tiếng Anh; tên branch viết chữ thường, nối bằng dấu gạch ngang.
+Nội dung commit (nếu có) và nội dung PR viết bằng tiếng Việt, rõ ràng, dễ hiểu.
 
 - Branch: `feat/<short-description>`, ví dụ `feat/take-attendance`
-- Commit: `feat: <mô tả tiếng Việt>`, ví dụ `feat: thêm so khớp khuôn mặt bằng cosine`
+- Commit: tiêu đề bằng tiếng Anh, theo dạng `feat: <short description>`, ví dụ `feat: add cosine face matching`; nội dung (nếu có) bằng tiếng Việt.
 - PR: tiêu đề bằng tiếng Anh, theo dạng `feat: <short description>`; nội dung bằng tiếng Việt, nêu đã làm gì và vì sao.
 
 ## Trình tự
@@ -29,7 +29,7 @@ Phần mô tả (commit, PR) viết bằng tiếng Việt, rõ ràng, dễ hiể
 4. Commit:
    ```
    git add <files>
-   git commit -m "feat: mô tả tiếng Việt"
+   git commit -m "feat: short description"
    ```
 5. Push branch (không phải `main`):
    ```
