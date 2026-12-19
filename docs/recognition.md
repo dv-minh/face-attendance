@@ -41,7 +41,7 @@ Pipeline một buổi:
 - **Xử lý lần đầu (FR-09):** tạo một `recognition_runs` ghi `det_size`, `match_threshold`, rồi gán `sessions.current_run_id` và `applied_at`.
 - **Upload thêm ảnh (FR-11):** mặt của ảnh mới ghi vào lần chạy hiện tại, `face_no` đánh tiếp từ số lớn nhất; gộp lại `person_key` và tính lại kết quả tự động của buổi.
 - **Xóa ảnh (FR-12):** không phát hiện lại và không tạo lần chạy mới. Bỏ các mặt thuộc ảnh có `deleted_at`, rồi tính lại từ các mặt đã lưu của những ảnh còn lại. Giữ nguyên `face_no` (chấp nhận số bị khuyết) để sinh viên không bị rối số.
-- **Chạy lại (FR-16):** chỉ dùng các ảnh chưa xóa; kết quả là lần chạy mới với `applied_at` trống. Áp dụng thì cập nhật `current_run_id` và `applied_at`; hủy thì không đổi gì.
+- **Chạy lại (FR-16):** chỉ dùng các ảnh chưa xóa; kết quả là lần chạy mới với `applied_at` trống, `face_no` đánh lại từ 1 theo thứ tự ảnh. Áp dụng thì cập nhật `current_run_id` và `applied_at`, rồi tính lại như trên (lý do lịch sử "Áp dụng chạy lại"); hủy thì không đổi gì (lần chạy chưa áp dụng vẫn nằm trong CSDL cùng ảnh mặt cắt). Không áp dụng được nếu có ảnh upload sau thời điểm chạy lại, vì lần chạy đó thiếu mặt của ảnh mới. Khiếu nại đang chờ vẫn trỏ tới mặt của lần chạy cũ (ảnh mặt cắt vẫn còn), nên admin vẫn duyệt được.
 - Mọi lần tính lại chỉ cập nhật bản ghi `attendance` có source auto; bản ghi source claim và manual giữ nguyên.
 - **Cách đếm cho FR-10** (suy ra từ yêu cầu): số khuôn mặt = số sinh viên nhận ra + số `person_key` chưa xác định. Số mặt chưa xác định = số `person_key` chưa xác định.
 

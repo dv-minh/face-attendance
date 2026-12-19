@@ -1,4 +1,4 @@
-"""Admin: điểm danh một buổi, upload thêm, xóa ảnh, sửa tay (FR-09 → FR-12, FR-18)."""
+"""Admin: điểm danh, upload thêm, xóa ảnh, sửa tay, chạy lại (FR-09 → FR-12, FR-16, FR-18)."""
 
 from dataclasses import dataclass
 from datetime import date
@@ -16,6 +16,7 @@ from ui.components import (
     select_class,
     select_student,
     session_counts,
+    table_height,
 )
 
 NEW_SESSION = 0
@@ -23,7 +24,9 @@ _SESSION_KEY = "attendance_session_choice"
 _BUSY_KEY = "attendance_busy"
 _UPLOADER_KEY = "attendance_uploader_round"
 _VIEW_KEY = "attendance_view"
-VIEWS = ["Kết quả", "Thêm ảnh", "Sửa tay"]
+_RERUN_ERROR_KEY = "attendance_rerun_error"
+_RERUN_KEY = "attendance_rerun"  # {session_id: run_id} của lần chạy lại đang chờ áp dụng/hủy
+VIEWS = ["Kết quả", "Thêm ảnh", "Sửa tay", "Chạy lại"]
 
 
 @dataclass(frozen=True)
@@ -184,12 +187,16 @@ def _results_section(result: attendance.SessionResult) -> None:
             st.info("Buổi này không còn ảnh nào.")
         for index, photo in enumerate(result.photos, start=1):
             name = f"Ảnh {index}"
-            header, action = st.columns([4, 1], vertical_alignment="center")
-            header.markdown(
-                f"**{name}** · {len(photo.faces)} mặt · tải lên {photo.uploaded_at:%H:%M}"
-            )
-            if action.button("🗑️ Xóa", key=f"delete_photo_{photo.photo_id}"):
-                _confirm_delete_photo(photo.photo_id, name)
+            # Container ngang thay cho st.columns: cột hẹp làm nút Xóa bị cắt thành "…".
+            with st.container(horizontal=True, vertical_alignment="center"):
+                st.markdown(
+                    f"**{name}** · {len(photo.faces)} mặt · tải lên {photo.uploaded_at:%H:%M}",
+                    width="stretch",
+                )
+                if st.button(
+                    "Xóa ảnh", icon=":material/delete:", key=f"delete_photo_{photo.photo_id}"
+                ):
+                    _confirm_delete_photo(photo.photo_id, name)
             photo_with_faces(photo)
         st.caption("Khung xanh: đã nhận ra · khung cam: chưa xác định. Chạm vào khung để xem tên.")
     with lists_column:
@@ -227,6 +234,117 @@ def _manual_section(class_id: int, result: attendance.SessionResult) -> None:
                 st.rerun()
 
 
+def _pending_reruns() -> dict[int, int]:
+    return st.session_state.setdefault(_RERUN_KEY, {})
+
+
+def _change_table(items: list[attendance.RerunChange]) -> None:
+    rows = [
+        {
+            "Sinh viên": item.label,
+            "Hiện tại": attendance.STATUS_LABELS[item.old_status],
+            "Chạy lại": attendance.STATUS_LABELS[item.new_status],
+            "Nguồn hiện tại": attendance.SOURCE_LABELS[item.source],
+        }
+        for item in items
+    ]
+    st.dataframe(rows, hide_index=True, width="stretch", height=table_height(len(rows)))
+
+
+def _show_rerun_diff(session_id: int, diff: attendance.RerunDiff) -> None:
+    st.markdown(
+        f"Lần chạy lại lúc **{diff.created_at:%H:%M %d/%m/%Y}** "
+        f"(det_size {diff.det_size}, ngưỡng {diff.match_threshold:.2f}): "
+        f"nhận ra **{diff.new_recognized}** sinh viên, hiện tại **{diff.old_recognized}**."
+    )
+    if diff.changes:
+        st.subheader(f"Sẽ thay đổi ({len(diff.changes)})")
+        _change_table(diff.changes)
+    else:
+        st.info("Không có sinh viên nào đổi trạng thái tự động.")
+    if diff.kept:
+        st.subheader(f"Giữ nguyên ({len(diff.kept)})")
+        st.caption("Kết quả mới khác, nhưng trạng thái do khiếu nại hoặc sửa tay không bị ghi đè.")
+        _change_table(diff.kept)
+
+    if error := st.session_state.pop(_RERUN_ERROR_KEY, None):
+        st.error(error)
+    left, right, _ = st.columns([1, 1, 2])
+    left.button(
+        "Áp dụng",
+        type="primary",
+        width="stretch",
+        key="rerun_apply",
+        on_click=_apply_rerun,
+        args=(session_id, diff.run_id, len(diff.changes)),
+    )
+    right.button(
+        "Hủy", width="stretch", key="rerun_cancel", on_click=_cancel_rerun, args=(session_id,)
+    )
+
+
+def _apply_rerun(session_id: int, run_id: int, change_count: int) -> None:
+    # Chạy trong callback (trước khi các widget được tạo) nên mới đổi được mục đang xem;
+    # áp dụng chỉ tính lại từ mặt đã lưu, đủ nhanh để không cần thanh tiến trình.
+    try:
+        with db_session() as db:
+            attendance.apply_run(db, run_id)
+    except ServiceError as error:
+        st.session_state[_RERUN_ERROR_KEY] = str(error)
+        return
+    _pending_reruns().pop(session_id, None)
+    st.session_state[_VIEW_KEY] = VIEWS[0]
+    _flash(f"Đã áp dụng chạy lại: {change_count} sinh viên đổi trạng thái.")
+
+
+def _cancel_rerun(session_id: int) -> None:
+    _pending_reruns().pop(session_id, None)
+    _flash("Đã hủy lần chạy lại; kết quả buổi giữ nguyên.")
+
+
+def _rerun_section(session_id: int) -> None:
+    """Chạy lại với ảnh mẫu, cấu hình hiện tại; xem khác biệt rồi áp dụng hoặc hủy (FR-16)."""
+    run_id = _pending_reruns().get(session_id)
+    if run_id is not None:
+        try:
+            with db_session() as db:
+                diff = attendance.compare_run(db, run_id)
+        except ServiceError as error:
+            st.warning(str(error))
+            _pending_reruns().pop(session_id, None)
+        else:
+            _show_rerun_diff(session_id, diff)
+            return
+
+    st.caption(
+        "Phát hiện lại mặt từ các ảnh chưa xóa với ảnh mẫu và cấu hình hiện tại. "
+        "Kết quả chỉ được dùng khi bạn bấm Áp dụng; "
+        "trạng thái do khiếu nại hoặc sửa tay giữ nguyên."
+    )
+    busy = bool(st.session_state.get(_BUSY_KEY))
+    st.button(
+        "Chạy lại buổi này", type="primary", disabled=busy, on_click=_set_busy, key="rerun_start"
+    )
+    if not busy:
+        return
+    progress = st.progress(0.0, text="Đang chuẩn bị model nhận diện...")
+    try:
+        engine = get_face_engine()
+
+        def on_progress(done: int, total: int) -> None:
+            progress.progress(done / total, text=f"Đã chạy lại {done}/{total} ảnh")
+
+        with db_session() as db:
+            new_run = attendance.rerun_session(db, engine, session_id, on_progress)
+    except ServiceError as error:
+        st.error(str(error))
+        return
+    finally:
+        st.session_state[_BUSY_KEY] = False
+    _pending_reruns()[session_id] = new_run
+    st.rerun()
+
+
 def take_attendance_page() -> None:
     st.title("Điểm danh")
     if message := st.session_state.pop("flash", None):
@@ -258,6 +376,9 @@ def take_attendance_page() -> None:
         with st.columns([2, 1])[0]:
             st.caption("Trạng thái sửa tay không bị ghi đè khi xóa ảnh hay thêm ảnh.")
             _manual_section(class_.id, result)
+    elif view == "Chạy lại":
+        with st.columns([2, 1])[0]:
+            _rerun_section(session_id)
     else:
         _results_section(result)
 

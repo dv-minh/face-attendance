@@ -23,6 +23,8 @@ Streamlit chạy lại toàn bộ script sau mỗi tương tác, nên:
 - Không dùng `st.tabs` cho phần có widget bên trong: mỗi lần chạy lại, `st.tabs` nhảy về tab đầu. Dùng `st.segmented_control` có `key` để giữ mục đang chọn.
 - Hộp xác nhận có thao tác dài (xử lý ảnh) đặt `dismissible=False`, để không bị đóng giữa chừng; chỉ đóng bằng nút Xác nhận hoặc Hủy.
 - Nhiều ảnh nhỏ đặt cạnh nhau (ảnh mặt, ảnh mẫu) dùng một `st.image` nhận danh sách ảnh để tự xuống dòng; không đặt ảnh có bề rộng cố định trong `st.columns` hẹp vì ảnh sẽ chồng lên nhau.
+- Muốn đổi giá trị của widget có `key` (ví dụ chuyển `st.segmented_control` về "Kết quả" sau khi áp dụng chạy lại) thì đổi trong callback `on_click`/`on_change`: callback chạy trước khi widget được tạo; gán `st.session_state[key]` sau khi widget đã hiện sẽ báo `StreamlitWidgetAlreadyInstantiatedError` (riêng trong `st.dialog` thì được, vì hộp thoại chạy lại như một fragment).
+- Danh sách có nút thao tác trên từng dòng (sinh viên, nút xóa ảnh) dùng `st.container(horizontal=True)` thay cho `st.columns`: không xếp chồng trên điện thoại và nút không bị cắt chữ. Thêm, sửa mở `st.dialog` có form; xóa luôn qua hộp xác nhận.
 - Bố cục: app dùng `layout="wide"`, menu ở thanh bên trái. Trang có ảnh kết quả chia 2 cột: ảnh bên trái, danh sách có mặt / vắng bên phải trong khung tự cuộn (lớp 80 người không đẩy ảnh xuống). Trên điện thoại hai cột tự xếp chồng, ảnh ở trên.
 
 ## Yêu cầu chức năng
@@ -81,6 +83,8 @@ Luồng ảnh mẫu bước "bấm chạy lại để cập nhật buổi đó" 
 | Mã | Ai dùng | Yêu cầu |
 | --- | --- | --- |
 | FR-16 | Admin | Chạy lại một buổi trong quá khứ: phát hiện mặt lại từ ảnh gốc với cấu hình và ảnh mẫu hiện tại, rồi hiện bảng khác biệt (ai từ vắng thành có mặt và ngược lại). Admin bấm áp dụng hoặc hủy. Trạng thái do khiếu nại hoặc admin sửa tay không bị ghi đè |
+
+Chạy lại nằm ở mục "Chạy lại" của trang Điểm danh. Bảng khác biệt chia hai phần: "Sẽ thay đổi" (nguồn tự động) và "Giữ nguyên" (kết quả mới khác nhưng nguồn là khiếu nại hoặc sửa tay), kèm số sinh viên nhận ra trước và sau. Lần chạy lại đang chờ chỉ giữ trong phiên trình duyệt của admin; hủy hoặc tải lại trang thì lần chạy đó bỏ đi, kết quả buổi không đổi. Nếu buổi có ảnh mới upload sau lần chạy lại thì không cho áp dụng, phải chạy lại lần nữa.
 
 ## Luồng sử dụng
 

@@ -1,4 +1,4 @@
-"""Điểm danh một buổi: xử lý ảnh, upload thêm, xóa ảnh, sửa tay, kết quả (FR-09 → FR-12, FR-18).
+"""Điểm danh một buổi: xử lý, thêm, xóa ảnh, sửa tay, chạy lại (FR-09 → FR-12, FR-16, FR-18).
 
 Kết quả tự động của buổi luôn được tính lại từ các mặt đã lưu của lần chạy hiện tại
 (docs/recognition.md § Lần chạy, tính lại và chạy lại); chỉ bản ghi source auto bị cập nhật.
@@ -175,14 +175,19 @@ def _log_attendance(db: Session, row: Attendance, old: dict[str, str] | None, re
     )
 
 
-def _recompute(db: Session, session: AttendanceSession, reason: str) -> None:
-    """Gộp lại các mặt của ảnh chưa xóa và cập nhật trạng thái tự động của cả lớp."""
+def _run_faces(db: Session, run_id: int | None) -> list[DetectedFace]:
+    """Các mặt của một lần chạy, bỏ mặt thuộc ảnh đã xóa."""
     query = (
         select(DetectedFace)
         .join(Photo, Photo.id == DetectedFace.photo_id)
-        .where(DetectedFace.run_id == session.current_run_id, Photo.deleted_at.is_(None))
+        .where(DetectedFace.run_id == run_id, Photo.deleted_at.is_(None))
     )
-    faces = list(db.scalars(query))
+    return list(db.scalars(query))
+
+
+def _recompute(db: Session, session: AttendanceSession, reason: str) -> None:
+    """Gộp lại các mặt của ảnh chưa xóa và cập nhật trạng thái tự động của cả lớp."""
+    faces = _run_faces(db, session.current_run_id)
 
     unknown = [face for face in faces if face.student_id is None]
     embeddings = (
@@ -217,6 +222,55 @@ def _recompute(db: Session, session: AttendanceSession, reason: str) -> None:
             old = {"status": row.status, "source": row.source}
             row.status = status
             _log_attendance(db, row, old, reason)
+
+
+def _detect_and_store(
+    db: Session,
+    engine: "FaceEngine",
+    run: RecognitionRun,
+    photo_id: int,
+    image: np.ndarray,
+    templates: dict[int, np.ndarray],
+    next_no: int,
+    saved_keys: list[str],
+) -> int:
+    """Phát hiện mặt trong một ảnh, ghép 1–1 với ảnh mẫu, lưu mặt cắt và bản ghi vào `run`.
+
+    Trả về số mặt tiếp theo; key file đã ghi được thêm vào `saved_keys` để dọn khi lỗi.
+    """
+    detected = engine.detect(image)
+    face_vectors = (
+        np.stack([face.embedding for face in detected])
+        if detected
+        else np.zeros((0, config.EMBEDDING_DIM), dtype=np.float32)
+    )
+    scores, student_ids = matching.student_score_matrix(face_vectors, templates)
+    matches = matching.greedy_match(scores, run.match_threshold)
+
+    for face_index, face in enumerate(detected):
+        crop = imaging.crop_face(image, face.bbox, config.FACE_CROP_MARGIN)
+        crop_key = storage.new_key("crops")
+        storage.save(crop_key, imaging.encode_jpeg(crop, config.JPEG_QUALITY))
+        saved_keys.append(crop_key)
+        match = matches.get(face_index)
+        x1, y1, x2, y2 = face.bbox
+        db.add(
+            DetectedFace(
+                run_id=run.id,
+                photo_id=photo_id,
+                face_no=next_no,
+                x1=x1,
+                y1=y1,
+                x2=x2,
+                y2=y2,
+                embedding=embedding_to_blob(face.embedding),
+                crop_key=crop_key,
+                student_id=student_ids[match[0]] if match else None,
+                score=match[1] if match else None,
+            )
+        )
+        next_no += 1
+    return next_no
 
 
 def add_photos(
@@ -262,38 +316,9 @@ def add_photos(
             db.add(photo)
             db.flush()
 
-            detected = engine.detect(image)
-            face_vectors = (
-                np.stack([face.embedding for face in detected])
-                if detected
-                else np.zeros((0, config.EMBEDDING_DIM), dtype=np.float32)
+            next_no = _detect_and_store(
+                db, engine, run, photo.id, image, templates, next_no, saved_keys
             )
-            scores, student_ids = matching.student_score_matrix(face_vectors, templates)
-            matches = matching.greedy_match(scores, run.match_threshold)
-
-            for face_index, face in enumerate(detected):
-                crop = imaging.crop_face(image, face.bbox, config.FACE_CROP_MARGIN)
-                crop_key = storage.new_key("crops")
-                storage.save(crop_key, imaging.encode_jpeg(crop, config.JPEG_QUALITY))
-                saved_keys.append(crop_key)
-                match = matches.get(face_index)
-                x1, y1, x2, y2 = face.bbox
-                db.add(
-                    DetectedFace(
-                        run_id=run.id,
-                        photo_id=photo.id,
-                        face_no=next_no,
-                        x1=x1,
-                        y1=y1,
-                        x2=x2,
-                        y2=y2,
-                        embedding=embedding_to_blob(face.embedding),
-                        crop_key=crop_key,
-                        student_id=student_ids[match[0]] if match else None,
-                        score=match[1] if match else None,
-                    )
-                )
-                next_no += 1
             if on_progress is not None:
                 on_progress(index + 1, len(decoded))
 
@@ -444,6 +469,145 @@ def get_session_result(db: Session, session_id: int) -> SessionResult:
         recognized_count=len(recognized_ids),
         unknown_count=len(unknown_keys),
     )
+
+
+# ---------- Chạy lại (FR-16) ----------
+
+
+@dataclass(frozen=True)
+class RerunChange:
+    student_id: int
+    label: str
+    old_status: str
+    new_status: str
+    source: str  # nguồn hiện tại; claim/manual thì giữ nguyên khi áp dụng
+    will_apply: bool
+
+
+@dataclass(frozen=True)
+class RerunDiff:
+    run_id: int
+    session_id: int
+    det_size: int
+    match_threshold: float
+    created_at: datetime
+    old_recognized: int
+    new_recognized: int
+    changes: list[RerunChange]  # sẽ đổi khi áp dụng
+    kept: list[RerunChange]  # khác kết quả mới nhưng giữ nguyên vì do khiếu nại / sửa tay
+
+
+def rerun_session(
+    db: Session,
+    engine: "FaceEngine",
+    session_id: int,
+    on_progress: ProgressCallback | None = None,
+) -> int:
+    """Phát hiện lại từ ảnh gốc chưa xóa với cấu hình và ảnh mẫu hiện tại (FR-16).
+
+    Kết quả là một lần chạy mới chưa áp dụng (`applied_at` trống), số mặt đánh lại từ 1;
+    trạng thái điểm danh chưa đổi cho tới khi gọi `apply_run`. Trả về id lần chạy mới.
+    """
+    session = _get_session(db, session_id)
+    photos = list(
+        db.scalars(
+            select(Photo)
+            .where(Photo.session_id == session.id, Photo.deleted_at.is_(None))
+            .order_by(Photo.uploaded_at, Photo.id)
+        )
+    )
+    if not photos:
+        raise ServiceError("Buổi này không còn ảnh nào để chạy lại.")
+
+    saved_keys: list[str] = []
+    try:
+        run = RecognitionRun(
+            session_id=session.id, det_size=engine.det_size, match_threshold=config.MATCH_THRESHOLD
+        )
+        db.add(run)
+        db.flush()
+        templates = _active_templates(db, session.class_id)
+        next_no = 1
+        for index, photo in enumerate(photos):
+            image = imaging.decode_image(storage.read(photo.image_key))
+            next_no = _detect_and_store(
+                db, engine, run, photo.id, image, templates, next_no, saved_keys
+            )
+            if on_progress is not None:
+                on_progress(index + 1, len(photos))
+        db.commit()
+        return run.id
+    except BaseException:
+        db.rollback()
+        for key in saved_keys:
+            storage.delete(key)
+        raise
+
+
+def _get_pending_run(db: Session, run_id: int) -> tuple[RecognitionRun, AttendanceSession]:
+    run = db.get(RecognitionRun, run_id)
+    if run is None:
+        raise ServiceError("Không tìm thấy lần chạy lại.")
+    if run.applied_at is not None:
+        raise ServiceError("Lần chạy lại này đã được áp dụng.")
+    session = _get_session(db, run.session_id)
+    newer_photo = db.scalar(
+        select(Photo.id).where(
+            Photo.session_id == session.id,
+            Photo.deleted_at.is_(None),
+            Photo.uploaded_at > run.created_at,
+        )
+    )
+    if newer_photo is not None:
+        raise ServiceError("Buổi đã có ảnh mới sau lần chạy lại này; hãy chạy lại lần nữa.")
+    return run, session
+
+
+def compare_run(db: Session, run_id: int) -> RerunDiff:
+    """Bảng khác biệt giữa lần chạy lại và kết quả hiện tại của buổi (FR-16)."""
+    run, session = _get_pending_run(db, run_id)
+    new_present = {face.student_id for face in _run_faces(db, run.id) if face.student_id}
+    old_present = {
+        face.student_id for face in _run_faces(db, session.current_run_id) if face.student_id
+    }
+    rows = {
+        row.student_id: row
+        for row in db.scalars(select(Attendance).where(Attendance.session_id == session.id))
+    }
+    changes: list[RerunChange] = []
+    kept: list[RerunChange] = []
+    for student in list_students(db, session.class_id):
+        row = rows.get(student.id)
+        old_status, source = (row.status, row.source) if row else ("absent", "auto")
+        new_status = "present" if student.id in new_present else "absent"
+        if new_status == old_status:
+            continue
+        will_apply = source == "auto"
+        item = RerunChange(
+            student.id, student_label(student), old_status, new_status, source, will_apply
+        )
+        (changes if will_apply else kept).append(item)
+    return RerunDiff(
+        run_id=run.id,
+        session_id=session.id,
+        det_size=run.det_size,
+        match_threshold=run.match_threshold,
+        created_at=run.created_at,
+        old_recognized=len(old_present),
+        new_recognized=len(new_present),
+        changes=changes,
+        kept=kept,
+    )
+
+
+def apply_run(db: Session, run_id: int) -> None:
+    """Dùng lần chạy lại làm kết quả của buổi; chỉ bản ghi nguồn auto bị cập nhật (FR-16, FR-17)."""
+    run, session = _get_pending_run(db, run_id)
+    run.applied_at = datetime.now()
+    session.current_run_id = run.id
+    db.flush()
+    _recompute(db, session, reason="Áp dụng chạy lại")
+    db.commit()
 
 
 @dataclass(frozen=True)
