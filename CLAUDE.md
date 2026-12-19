@@ -71,6 +71,6 @@ face-attendance/
 
 ## Workflow mỗi Phase
 1. Đọc `PLAN.md` để lấy đúng phạm vi Phase được yêu cầu.
-2. Chỉ đọc các file `docs/` (và đúng section) được liệt kê ở Phase đó; không đọc `SPEC.md` hay phần của Phase khác.
+2. Chỉ đọc các file `docs/` (và đúng section) được liệt kê ở Phase đó; không đọc phần của Phase khác.
 3. Không sửa code ngoài phạm vi Phase hiện tại.
 4. Code xong tự chạy `pytest` và `ruff check .` cho sạch lỗi, rồi tick `[x]` trong `PLAN.md`.
