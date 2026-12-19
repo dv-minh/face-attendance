@@ -9,7 +9,7 @@ App có một đường link và hai vai trò. Thầy và người vận hành d
 | Admin (thầy và người vận hành) | Vào link chung, đăng nhập bằng tài khoản và mật khẩu. Sau khi đăng nhập, menu hiện thêm các trang quản trị | Mọi việc sinh viên làm được, cộng thêm: quản lý lớp và sinh viên, lấp ô ảnh mẫu từ ảnh lớp, upload ảnh điểm danh, duyệt yêu cầu thay ảnh, duyệt khiếu nại, chạy lại nhận diện, sửa tay trạng thái điểm danh |
 | Sinh viên | Vào link chung, chọn lớp và chọn "mã số – họ tên" của mình, không cần mật khẩu | Xem 3 ảnh mẫu và lịch sử điểm danh của mình, xem kết quả và ảnh từng buổi, gửi yêu cầu thay ảnh mẫu, gửi khiếu nại |
 
-**Cơ chế đăng nhập admin:** tên đăng nhập và mật khẩu nằm trong `.env` (biến `ADMIN_USERNAME`, `ADMIN_PASSWORD`, đọc qua `core/config.py`; không đưa lên GitHub). App so sánh bằng `hmac.compare_digest` và lưu trạng thái đã đăng nhập trong `st.session_state`. Không có bảng tài khoản, không có đăng ký hay quên mật khẩu.
+**Cơ chế đăng nhập admin:** tên đăng nhập và mật khẩu nằm trong `.env` (biến `ADMIN_USERNAME`, `ADMIN_PASSWORD`, đọc qua `core/config.py`; không đưa lên GitHub). App so sánh bằng `hmac.compare_digest` và lưu trạng thái đã đăng nhập trong `st.session_state`, nên tải lại trang (F5) là phải đăng nhập lại. Bấm "Đăng xuất" hiện hộp xác nhận trước khi thoát. Không có bảng tài khoản, không có đăng ký hay quên mật khẩu.
 
 **Hệ quả của việc sinh viên không đăng nhập:** ai có link cũng xem được ảnh mẫu và kết quả của bất kỳ sinh viên nào, và có thể gửi yêu cầu nhân danh người khác. Bước duyệt của admin là lớp bảo vệ duy nhất.
 
@@ -20,6 +20,9 @@ Streamlit chạy lại toàn bộ script sau mỗi tương tác, nên:
 - Hộp xác nhận (`st.dialog`) không ghi gì qua `storage` trước khi admin bấm xác nhận.
 - Nút "Xử lý" và các nút ghi dữ liệu phải chặn bấm hai lần, tránh tạo trùng buổi hoặc trùng ảnh.
 - Chọn lớp, chọn sinh viên và ảnh kết quả có khung luôn dùng lại `ui/components.py`, để mọi trang (kể cả trang sinh viên) hiển thị đúng FR-03 và FR-10.
+- Không dùng `st.tabs` cho phần có widget bên trong: mỗi lần chạy lại, `st.tabs` nhảy về tab đầu. Dùng `st.segmented_control` có `key` để giữ mục đang chọn.
+- Hộp xác nhận có thao tác dài (xử lý ảnh) đặt `dismissible=False`, để không bị đóng giữa chừng; chỉ đóng bằng nút Xác nhận hoặc Hủy.
+- Bố cục: app dùng `layout="wide"`, menu ở thanh bên trái. Trang có ảnh kết quả chia 2 cột: ảnh bên trái, danh sách có mặt / vắng bên phải trong khung tự cuộn (lớp 80 người không đẩy ảnh xuống). Trên điện thoại hai cột tự xếp chồng, ảnh ở trên.
 
 ## Yêu cầu chức năng
 
@@ -31,7 +34,7 @@ Có 18 yêu cầu chức năng, gom theo Phase của `PLAN.md`. Mỗi yêu cầu
 | --- | --- | --- |
 | FR-17 | Hệ thống | Mọi thay đổi trạng thái điểm danh và ảnh mẫu đều lưu lịch sử (`change_log`): giá trị cũ, giá trị mới, lý do, thời điểm |
 
-Phase nào làm ra thay đổi thì ghi lịch sử cho thay đổi đó: Phase 2 (tính lại sau upload/xóa ảnh, sửa tay), Phase 3 (thay ô ảnh mẫu), Phase 4 (duyệt khiếu nại, "dùng làm ảnh mẫu"), Phase 5 (áp dụng chạy lại).
+Chỉ ghi khi giá trị thật sự đổi; lần đầu tạo bản ghi điểm danh của một buổi (ví dụ cả lớp vắng khi xử lý ảnh đầu tiên) không tạo bản ghi lịch sử. Phase nào làm ra thay đổi thì ghi lịch sử cho thay đổi đó: Phase 2 (tính lại sau upload/xóa ảnh, sửa tay), Phase 3 (thay ô ảnh mẫu), Phase 4 (duyệt khiếu nại, "dùng làm ảnh mẫu"), Phase 5 (áp dụng chạy lại).
 
 ### Phase 1
 
@@ -107,3 +110,5 @@ Luồng ảnh mẫu bước "bấm chạy lại để cập nhật buổi đó" 
 Các điểm sau chưa được nói rõ khi trao đổi; app làm theo như dưới đây cho đến khi có thay đổi.
 - Mỗi lớp có tối đa một buổi học mỗi ngày; mọi ảnh upload vào buổi đó đều được gộp kết quả.
 - Khiếu nại được duyệt không tự thêm vào ảnh mẫu; admin chủ động bấm nếu muốn dùng mặt đó thay một ô.
+- Chụp ảnh (FR-09) dùng nút chọn file (`st.file_uploader`): trên điện thoại nút này cho chụp trực tiếp bằng camera ở độ phân giải đầy đủ hoặc lấy từ thư viện. Không dùng `st.camera_input` vì ảnh của nó độ phân giải thấp, không đủ cho ảnh cả lớp.
+- Sinh viên thêm vào lớp sau khi một buổi đã xử lý thì được tính vắng ở buổi đó.
