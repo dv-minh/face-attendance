@@ -11,10 +11,13 @@ from core import config
 
 def _resolve(key: str) -> Path:
     """Đổi key tương đối thành đường dẫn thật, không cho thoát khỏi thư mục ảnh."""
+    base = config.IMAGES_DIR.resolve()
     relative = PurePosixPath(key)
-    if not key or relative.is_absolute() or ".." in relative.parts or "\\" in key:
+    # Kiểm tra trên đường dẫn đã resolve để chặn cả "..", đường dẫn tuyệt đối và ổ đĩa "C:".
+    path = base.joinpath(*relative.parts).resolve() if key else base
+    if "\\" in key or relative.is_absolute() or path == base or not path.is_relative_to(base):
         raise ValueError(f"Key ảnh không hợp lệ: {key!r}")
-    return config.IMAGES_DIR.joinpath(*relative.parts)
+    return path
 
 
 def new_key(folder: str, ext: str = ".jpg") -> str:

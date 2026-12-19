@@ -11,8 +11,8 @@ def decode_image(data: bytes) -> np.ndarray:
 
     IMREAD_COLOR tự áp cờ xoay EXIF; không dùng IMREAD_UNCHANGED vì cờ đó bỏ qua EXIF.
     """
-    buffer = np.frombuffer(data, dtype=np.uint8)
-    image = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
+    # imdecode báo cv2.error (không trả None) khi buffer rỗng nên chặn trước.
+    image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR) if data else None
     if image is None:
         raise ValueError("Không đọc được ảnh")
     return image

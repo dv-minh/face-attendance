@@ -65,6 +65,8 @@ def group_unknown_faces(
     nhờ vậy chuỗi bắc cầu không gộp nhầm hai người. Trả về nhãn nhóm 0..k-1 theo thứ tự mặt.
     """
     count = len(photo_ids)
+    if len(embeddings) != count:
+        raise ValueError("Số vector và số photo_id phải bằng nhau")
     parent = list(range(count))
     photos_of: list[set[int]] = [{photo_id} for photo_id in photo_ids]
 
