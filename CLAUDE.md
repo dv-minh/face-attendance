@@ -4,11 +4,11 @@ App web điểm danh bằng nhận diện khuôn mặt: admin tải ảnh lớp 
 
 **Chưa làm ở V1** (không code sẵn, không để TODO): import danh sách sinh viên từ file, xuất Excel; trang debug; dùng chung ảnh mẫu giữa các lớp; phân quyền theo từng giảng viên; xử lý ngầm (điều kiện thêm ở `docs/recognition.md`); deploy lên server; chống gian lận (liveness).
 
-**Nguyên tắc chung:** giao diện tiếng Việt, đơn giản, dùng trên trình duyệt điện thoại không cần cài app. Ảnh, CSDL và file secrets không đưa lên GitHub; dữ liệu khuôn mặt chỉ dùng để điểm danh.
+**Nguyên tắc chung:** giao diện tiếng Việt, đơn giản, dùng trên trình duyệt điện thoại không cần cài app. Ảnh, CSDL và file `.env` không đưa lên GitHub; dữ liệu khuôn mặt chỉ dùng để điểm danh.
 
 ## Tech stack
 - Python 3.13, môi trường conda, không ghim phiên bản (khi deploy export file môi trường từ conda).
-- `opencv-python` (đọc ảnh, cắt mặt, thu nhỏ, nén JPEG) · `numpy` (vector 512D, cosine, ghép cặp) · `insightface` + `onnxruntime` CPU (model `buffalo_l`) · `streamlit` (trang, upload, hộp xác nhận, `st.navigation`) · `plotly` (khung mặt có tooltip; `st.image` không có tooltip) · `sqlalchemy` + SQLite có sẵn · `pytest`, `ruff`.
+- `opencv-python` (đọc ảnh, cắt mặt, thu nhỏ, nén JPEG) · `numpy` (vector 512D, cosine, ghép cặp) · `insightface` + `onnxruntime` CPU (model `buffalo_l`) · `streamlit` (trang, upload, hộp xác nhận, `st.navigation`) · `plotly` (khung mặt có tooltip; `st.image` không có tooltip) · `sqlalchemy` + SQLite có sẵn · `python-dotenv` (đọc `.env`) · `pytest`, `ruff`.
 
 **Thư viện ảnh:** ưu tiên OpenCV và NumPy. Được dùng thư viện đã có sẵn trong môi trường (`PIL`, `scipy`, `scikit-image`, có sẵn vì Streamlit và insightface cần) nếu giải quyết tác vụ cụ thể gọn hoặc tốt hơn rõ rệt; ghi lý do trong code hoặc README. Không tự cài thêm gói ngoài khi chưa hỏi. Không cài `opencv-python-headless`: `insightface` đã phụ thuộc `opencv-python`, hai gói cùng cung cấp `cv2` nên xung đột (server không giao diện cần thêm thư viện hệ thống `libgl1`).
 
@@ -19,7 +19,8 @@ face-attendance/
 ├── app.py                   # cấu hình trang, đăng nhập, điều hướng (st.navigation)
 ├── CLAUDE.md, PLAN.md, README.md  # quy tắc; kế hoạch Phase; cách tạo môi trường conda, cách chạy
 ├── docs/                    # đặc tả chi tiết (xem Context Routing)
-├── .gitignore, .streamlit/secrets.toml  # bỏ qua data/ và secrets; tài khoản admin (không commit)
+├── .gitignore, pyproject.toml  # bỏ qua data/ và .env; cấu hình pytest, ruff
+├── .env, .env.example       # cấu hình + tài khoản admin (không commit); file mẫu (commit)
 ├── ui/                      # tầng giao diện Streamlit
 │   ├── auth.py              # đăng nhập admin
 │   ├── components.py        # chọn lớp, chọn sinh viên, ảnh có khung + tooltip (Plotly)
@@ -31,7 +32,7 @@ face-attendance/
 │       ├── take_attendance.py  # admin: upload + xác nhận, xóa ảnh, sửa tay, chạy lại
 │       └── claims.py        # admin: duyệt khiếu nại
 ├── core/                    # nghiệp vụ, nhận diện, dữ liệu (không import Streamlit)
-│   ├── config.py            # 3 ngưỡng, det_size, đường dẫn
+│   ├── config.py            # đọc .env: 3 ngưỡng, det_size, đường dẫn, tài khoản admin
 │   ├── storage.py           # lưu, đọc, xóa file ảnh theo key tương đối
 │   ├── db/models.py, db/session.py  # các bảng SQLAlchemy; engine, session, WAL + busy_timeout
 │   ├── recognition/imaging.py   # đọc ảnh (EXIF), cắt mặt, thu nhỏ bản hiển thị, nén bản lưu trữ
@@ -49,7 +50,7 @@ face-attendance/
 - Ảnh chỉ đọc ghi qua `core/storage.py`; CSDL chỉ lưu key tương đối.
 - `matching.py` chỉ gồm hàm thuần: nhận numpy, trả kết quả, không đụng CSDL hay file.
 - `engine.py` là class nhỏ bọc InsightFace, nạp model một lần qua `st.cache_resource` ở tầng giao diện; chưa tạo interface trừu tượng khi chưa có model thứ hai.
-- Mọi ngưỡng và tham số nằm trong `core/config.py`, không rải rác trong code.
+- Mọi ngưỡng và tham số nằm trong `core/config.py`, không rải rác trong code. Tham số chỉnh được khi chạy đọc từ `.env` (có mặc định); thêm biến mới thì thêm cả vào `.env.example`. Code khác chỉ đọc `config`, không gọi `os.environ`.
 - Tên biến, hàm, class tiếng Anh; chữ trên giao diện tiếng Việt; type hint đầy đủ.
 - Không code chết, code để dành, hay TODO cho tính năng chưa làm.
 
