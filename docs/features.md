@@ -9,7 +9,7 @@ App có một đường link và hai vai trò. Thầy và người vận hành d
 | Admin (thầy và người vận hành) | Vào link chung, đăng nhập bằng tài khoản và mật khẩu. Sau khi đăng nhập, menu hiện thêm các trang quản trị | Mọi việc sinh viên làm được, cộng thêm: quản lý lớp và sinh viên, lấp ô ảnh mẫu từ ảnh lớp, upload ảnh điểm danh, duyệt yêu cầu thay ảnh, duyệt khiếu nại, chạy lại nhận diện, sửa tay trạng thái điểm danh |
 | Sinh viên | Vào link chung, chọn lớp và chọn "mã số – họ tên" của mình, không cần mật khẩu | Xem 3 ảnh mẫu và lịch sử điểm danh của mình, xem kết quả và ảnh từng buổi, gửi yêu cầu thay ảnh mẫu, gửi khiếu nại |
 
-**Cơ chế đăng nhập admin:** tên đăng nhập và mật khẩu nằm trong `.streamlit/secrets.toml` (không đưa lên GitHub). App so sánh bằng `hmac.compare_digest` và lưu trạng thái đã đăng nhập trong `st.session_state`. Không có bảng tài khoản, không có đăng ký hay quên mật khẩu.
+**Cơ chế đăng nhập admin:** tên đăng nhập và mật khẩu nằm trong `.env` (biến `ADMIN_USERNAME`, `ADMIN_PASSWORD`, đọc qua `core/config.py`; không đưa lên GitHub). App so sánh bằng `hmac.compare_digest` và lưu trạng thái đã đăng nhập trong `st.session_state`. Không có bảng tài khoản, không có đăng ký hay quên mật khẩu.
 
 **Hệ quả của việc sinh viên không đăng nhập:** ai có link cũng xem được ảnh mẫu và kết quả của bất kỳ sinh viên nào, và có thể gửi yêu cầu nhân danh người khác. Bước duyệt của admin là lớp bảo vệ duy nhất.
 

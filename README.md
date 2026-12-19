@@ -7,22 +7,24 @@ App web điểm danh bằng nhận diện khuôn mặt. Quy tắc dự án và k
 ```powershell
 conda create -n computer-vision python=3.13
 conda activate computer-vision
-pip install opencv-python numpy insightface onnxruntime streamlit plotly sqlalchemy pytest ruff
+pip install opencv-python numpy insightface onnxruntime streamlit plotly sqlalchemy python-dotenv pytest ruff
 ```
 
 - Không ghim phiên bản; khi deploy thì export môi trường: `conda env export > environment.yml`.
 - Không cài `opencv-python-headless`: `insightface` đã cần `opencv-python`, hai gói cùng cung cấp `cv2` nên xung đột. Server không có giao diện cần thêm thư viện hệ thống `libgl1`.
 - Lần chạy nhận diện đầu tiên, InsightFace tự tải model `buffalo_l` (khoảng 280MB) vào `~/.insightface`.
 
-## Tài khoản admin
+## Cấu hình (.env)
 
-Tạo file `.streamlit/secrets.toml` (đã nằm trong `.gitignore`, không đưa lên GitHub):
+Mọi cấu hình và tài khoản admin nằm trong file `.env` ở thư mục dự án (đã nằm trong `.gitignore`, không đưa lên GitHub). Tạo từ file mẫu rồi sửa ít nhất `ADMIN_PASSWORD`:
 
-```toml
-[admin]
-username = "admin"
-password = "đặt-mật-khẩu-mạnh"
+```powershell
+Copy-Item .env.example .env
 ```
+
+- Ý nghĩa từng biến ghi trong [.env.example](.env.example); biến để trống thì dùng giá trị mặc định trong `core/config.py`.
+- Biến môi trường đã đặt sẵn (ví dụ trên server) được ưu tiên hơn file `.env`.
+- Sửa `.env` xong phải khởi động lại `streamlit run app.py` thì mới có hiệu lực.
 
 ## Chạy
 

@@ -1,8 +1,10 @@
-"""Đăng nhập admin: tài khoản trong .streamlit/secrets.toml, trạng thái trong st.session_state."""
+"""Đăng nhập admin: tài khoản trong .env (qua core.config), trạng thái trong st.session_state."""
 
 import hmac
 
 import streamlit as st
+
+from core import config
 
 _ADMIN_KEY = "is_admin"
 
@@ -12,11 +14,9 @@ def is_admin() -> bool:
 
 
 def _admin_credentials() -> tuple[str, str] | None:
-    try:
-        admin = st.secrets["admin"]
-        return str(admin["username"]), str(admin["password"])
-    except (FileNotFoundError, KeyError):
+    if not config.ADMIN_USERNAME or not config.ADMIN_PASSWORD:
         return None
+    return config.ADMIN_USERNAME, config.ADMIN_PASSWORD
 
 
 def _matches(given: str, expected: str) -> bool:
@@ -27,7 +27,7 @@ def login_page() -> None:
     st.title("Đăng nhập quản trị")
     credentials = _admin_credentials()
     if credentials is None:
-        st.error("Chưa cấu hình tài khoản admin trong .streamlit/secrets.toml (xem README).")
+        st.error("Chưa cấu hình ADMIN_USERNAME và ADMIN_PASSWORD trong file .env (xem README).")
         return
 
     with st.form("login"):
