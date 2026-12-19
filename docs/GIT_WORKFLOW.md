@@ -26,18 +26,19 @@ Nội dung commit (nếu có) và nội dung PR viết bằng tiếng Việt, r�
    git switch -c feat/short-description
    ```
 3. Code, rồi chạy `ruff check` và `pytest`.
-4. Commit:
+4. Cập nhật `docs/` (và `CLAUDE.md` nếu cần) cho khớp với code trước khi tạo PR: quyết định mới, giả định, lưu ý giao diện, thay đổi bảng hay ngưỡng.
+5. Commit:
    ```
    git add <files>
    git commit -m "feat: short description"
    ```
-5. Push branch (không phải `main`):
+6. Push branch (không phải `main`):
    ```
    git push -u origin feat/short-description
    ```
-6. Mở PR vào `main` trên GitHub.
-7. Xem lại diff rồi merge PR.
-8. Dọn dẹp:
+7. Mở PR vào `main` trên GitHub.
+8. Xem lại diff rồi merge PR.
+9. Dọn dẹp:
    ```
    git switch main
    git pull origin main

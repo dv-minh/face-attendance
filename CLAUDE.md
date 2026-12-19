@@ -76,3 +76,4 @@ face-attendance/
 2. Chỉ đọc các file `docs/` (và đúng section) được liệt kê ở Phase đó; không đọc phần của Phase khác.
 3. Không sửa code ngoài phạm vi Phase hiện tại.
 4. Code xong tự chạy `pytest` và `ruff check .` cho sạch lỗi, rồi tick `[x]` trong `PLAN.md`.
+5. Trước khi tạo PR, cập nhật `docs/` (và `CLAUDE.md` nếu cần) cho khớp với code: quyết định mới, giả định, lưu ý giao diện, thay đổi bảng hay ngưỡng.

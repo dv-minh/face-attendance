@@ -22,6 +22,7 @@ Streamlit chạy lại toàn bộ script sau mỗi tương tác, nên:
 - Chọn lớp, chọn sinh viên và ảnh kết quả có khung luôn dùng lại `ui/components.py`, để mọi trang (kể cả trang sinh viên) hiển thị đúng FR-03 và FR-10.
 - Không dùng `st.tabs` cho phần có widget bên trong: mỗi lần chạy lại, `st.tabs` nhảy về tab đầu. Dùng `st.segmented_control` có `key` để giữ mục đang chọn.
 - Hộp xác nhận có thao tác dài (xử lý ảnh) đặt `dismissible=False`, để không bị đóng giữa chừng; chỉ đóng bằng nút Xác nhận hoặc Hủy.
+- Nhiều ảnh nhỏ đặt cạnh nhau (ảnh mặt, ảnh mẫu) dùng một `st.image` nhận danh sách ảnh để tự xuống dòng; không đặt ảnh có bề rộng cố định trong `st.columns` hẹp vì ảnh sẽ chồng lên nhau.
 - Bố cục: app dùng `layout="wide"`, menu ở thanh bên trái. Trang có ảnh kết quả chia 2 cột: ảnh bên trái, danh sách có mặt / vắng bên phải trong khung tự cuộn (lớp 80 người không đẩy ảnh xuống). Trên điện thoại hai cột tự xếp chồng, ảnh ở trên.
 
 ## Yêu cầu chức năng
@@ -110,5 +111,9 @@ Luồng ảnh mẫu bước "bấm chạy lại để cập nhật buổi đó" 
 Các điểm sau chưa được nói rõ khi trao đổi; app làm theo như dưới đây cho đến khi có thay đổi.
 - Mỗi lớp có tối đa một buổi học mỗi ngày; mọi ảnh upload vào buổi đó đều được gộp kết quả.
 - Khiếu nại được duyệt không tự thêm vào ảnh mẫu; admin chủ động bấm nếu muốn dùng mặt đó thay một ô.
+- Chỉ sinh viên đang bị tính vắng ở buổi đó mới gửi được khiếu nại. Danh sách chọn chỉ gồm các mặt chưa xác định của lần chạy đang dùng; nếu app nhận nhầm mặt mình thành người khác thì gửi khiếu nại kèm ghi chú.
+- Khiếu nại bị từ chối hoặc bị hủy thì sinh viên gửi lại được; lý do từ chối hoặc hủy hiện cho sinh viên xem.
+- Duyệt khiếu nại chỉ đổi trạng thái điểm danh, không gán lại mặt trong ảnh (`detected_faces.student_id` giữ nguyên): ảnh và các con số của buổi vẫn coi mặt đó là chưa xác định cho tới khi chạy lại (Phase 5).
+- Khiếu nại chỉ có ghi chú không gắn với ảnh nào nên không bị hủy khi xóa ảnh.
 - Chụp ảnh (FR-09) dùng nút chọn file (`st.file_uploader`): trên điện thoại nút này cho chụp trực tiếp bằng camera ở độ phân giải đầy đủ hoặc lấy từ thư viện. Không dùng `st.camera_input` vì ảnh của nó độ phân giải thấp, không đủ cho ảnh cả lớp.
 - Sinh viên thêm vào lớp sau khi một buổi đã xử lý thì được tính vắng ở buổi đó.
