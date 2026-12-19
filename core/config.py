@@ -1,8 +1,8 @@
 """Cấu hình của app, đọc từ biến môi trường (file `.env` ở gốc dự án, xem `.env.example`).
 
 Biến chưa đặt thì dùng giá trị mặc định bên dưới; riêng tài khoản admin không có mặc định.
-Ba ngưỡng là giá trị khởi đầu cho ArcFace (cosine trên vector đã chuẩn hóa),
-sẽ hiệu chỉnh trên bộ ảnh thử ở Phase 6 (xem docs/recognition.md).
+Ba ngưỡng là cosine trên vector ArcFace đã chuẩn hóa; giá trị mặc định đã đo ở Phase 6
+(xem docs/testing.md § Kết quả đo), đo lại khi có ảnh lớp thật.
 """
 
 import os
