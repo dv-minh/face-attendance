@@ -46,6 +46,17 @@ def login_page() -> None:
         st.error("Sai tên đăng nhập hoặc mật khẩu.")
 
 
-def logout_page() -> None:
-    st.session_state[_ADMIN_KEY] = False
-    st.rerun()
+@st.dialog("Đăng xuất", dismissible=False)
+def _confirm_logout(home: st.Page) -> None:
+    st.write("Bạn muốn đăng xuất khỏi tài khoản quản trị?")
+    left, right = st.columns(2)
+    if left.button("Đăng xuất", type="primary", width="stretch"):
+        st.session_state[_ADMIN_KEY] = False
+        st.rerun()
+    if right.button("Hủy", width="stretch"):
+        st.switch_page(home)
+
+
+def logout_page(home: st.Page) -> None:
+    """Trang "Đăng xuất" chỉ mở hộp xác nhận; bấm Hủy thì quay về `home`."""
+    _confirm_logout(home)

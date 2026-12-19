@@ -8,7 +8,7 @@ Làm tuần tự theo Phase; nếu thiếu thời gian, các Phase đã xong v�
 - Đọc: `docs/data-model.md` (toàn bộ); `docs/recognition.md` (toàn bộ, trừ § Chỉ thêm khi kiểm thử cho thấy lỗi); `docs/features.md` § Vai trò và đăng nhập, § Lưu ý giao diện Streamlit, § Phase 1.
 
 ## Phase 2 – Lớp & Điểm danh
-- [ ] Hoàn thành · FR-02, FR-03, FR-09, FR-10, FR-11, FR-12 (trừ phần khiếu nại), FR-17 (phần điểm danh), FR-18
+- [x] Hoàn thành · FR-02, FR-03, FR-09, FR-10, FR-11, FR-12 (trừ phần khiếu nại), FR-17 (phần điểm danh), FR-18
 - File: `core/services/classes.py`, `core/services/attendance.py` (xử lý buổi, upload thêm, xóa ảnh, sửa tay; chưa có chạy lại), `ui/components.py` (chọn lớp, chọn SV, ảnh có khung + tooltip Plotly), `ui/pages/classes.py`, `ui/pages/take_attendance.py`, `app.py` (đăng ký trang), `tests/conftest.py` (engine giả, CSDL tạm), `tests/test_attendance.py`.
 - Đọc: `docs/features.md` § Lưu ý giao diện Streamlit, § Xuyên suốt, § Phase 2, § Luồng sử dụng (Khởi tạo lớp, Điểm danh), § Giả định; `docs/data-model.md` (toàn bộ); `docs/recognition.md` (toàn bộ, trừ § Chỉ thêm khi kiểm thử cho thấy lỗi).
 
