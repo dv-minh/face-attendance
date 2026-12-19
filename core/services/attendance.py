@@ -19,6 +19,7 @@ from core.db.models import (
     Attendance,
     AttendanceSession,
     ChangeLog,
+    Claim,
     DetectedFace,
     FaceTemplate,
     Photo,
@@ -309,20 +310,40 @@ def add_photos(
 
 
 def delete_photo(db: Session, photo_id: int) -> None:
-    """Đánh dấu xóa ảnh và tính lại từ các ảnh còn lại; không phát hiện lại, giữ số mặt (FR-12)."""
+    """Đánh dấu xóa ảnh và tính lại từ các ảnh còn lại; không phát hiện lại, giữ số mặt (FR-12).
+
+    Trạng thái do sửa tay hoặc khiếu nại giữ nguyên vì `_recompute` chỉ cập nhật nguồn auto.
+    """
     photo = db.get(Photo, photo_id)
     if photo is None or photo.deleted_at is not None:
         raise ServiceError("Ảnh không còn trong buổi.")
     photo.deleted_at = datetime.now()
+    _cancel_claims_on_photo(db, photo.id)
     db.flush()
     _recompute(db, _get_session(db, photo.session_id), reason="Xóa ảnh")
     db.commit()
 
 
-def set_manual_status(
-    db: Session, session_id: int, student_id: int, status: str, reason: str
+def _cancel_claims_on_photo(db: Session, photo_id: int) -> None:
+    """Khiếu nại đang chờ gắn với mặt trong ảnh bị xóa tự hủy kèm lý do (FR-12)."""
+    query = (
+        select(Claim, DetectedFace.face_no)
+        .join(DetectedFace, DetectedFace.id == Claim.detected_face_id)
+        .where(DetectedFace.photo_id == photo_id, Claim.status == "pending")
+    )
+    for claim, face_no in db.execute(query).all():
+        claim.status = "cancelled"
+        claim.reason = f"Ảnh chứa mặt số {face_no} đã bị admin xóa; hãy gửi lại khiếu nại."
+        claim.reviewed_at = datetime.now()
+
+
+def change_status(
+    db: Session, session_id: int, student_id: int, status: str, source: str, reason: str
 ) -> None:
-    """Admin sửa tay trạng thái; nguồn manual không bị tính lại ghi đè (FR-18)."""
+    """Đặt trạng thái và nguồn cho một sinh viên trong buổi; chưa commit.
+
+    Chỉ ghi lịch sử khi trạng thái hoặc nguồn thật sự đổi (FR-17).
+    """
     if status not in STATUS_LABELS:
         raise ServiceError("Trạng thái không hợp lệ.")
     session = _get_session(db, session_id)
@@ -336,13 +357,22 @@ def set_manual_status(
         )
     )
     old = None if row is None else {"status": row.status, "source": row.source}
+    if old == {"status": status, "source": source}:
+        return
     if row is None:
         row = Attendance(session_id=session_id, student_id=student_id)
         db.add(row)
     row.status = status
-    row.source = "manual"
+    row.source = source
     db.flush()
-    _log_attendance(db, row, old, reason.strip() or "Admin sửa tay")
+    _log_attendance(db, row, old, reason)
+
+
+def set_manual_status(
+    db: Session, session_id: int, student_id: int, status: str, reason: str
+) -> None:
+    """Admin sửa tay trạng thái; nguồn manual không bị tính lại ghi đè (FR-18)."""
+    change_status(db, session_id, student_id, status, "manual", reason.strip() or "Admin sửa tay")
     db.commit()
 
 

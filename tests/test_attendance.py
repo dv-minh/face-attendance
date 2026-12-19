@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from core.db.models import Attendance, AttendanceSession, ChangeLog, DetectedFace, Student
-from core.services import ServiceError, attendance, classes
+from core.services import ServiceError, attendance, claims, classes
 from tests.conftest import FakeEngine, add_template, near
 
 DAY = date(2026, 9, 7)
@@ -167,6 +167,35 @@ def test_delete_photo_recomputes_but_keeps_manual_status(
     assert [f.face_no for f in result.photos[0].faces] == [1]
     reasons = db.scalars(select(ChangeLog.reason)).all()
     assert "Xóa ảnh" in reasons and "Ngồi bàn đầu" in reasons
+
+
+def test_delete_photo_cancels_pending_claims_but_keeps_approved_status(
+    db: Session,
+    engine: FakeEngine,
+    setup: tuple,
+    photo_bytes: bytes,
+    random_vector: Vector,
+) -> None:
+    class_id, students, _ = setup
+    engine.push(random_vector())
+    session = attendance.add_photos(db, engine, class_id, DAY, [photo_bytes])
+    engine.push(random_vector())
+    attendance.add_photos(db, engine, class_id, DAY, [photo_bytes])
+    first_face, second_face = claims.list_unknown_faces(db, session.id)
+    approved = claims.submit_claim(db, session.id, students["Bình"].id, first_face.face_id, "")
+    claims.approve_claim(db, approved.id)
+    pending = claims.submit_claim(db, session.id, students["Chi"].id, second_face.face_id, "")
+    note_only = claims.submit_claim(db, session.id, students["An"].id, None, "Em ngồi cuối")
+
+    first_photo, second_photo = attendance.get_session_result(db, session.id).photos
+    attendance.delete_photo(db, second_photo.photo_id)
+    attendance.delete_photo(db, first_photo.photo_id)
+
+    db.refresh(pending)
+    db.refresh(note_only)
+    assert pending.status == "cancelled" and "mặt số 2" in (pending.reason or "")
+    assert note_only.status == "pending"
+    assert status_of(db, students["Bình"]) == ("present", "claim")
 
 
 def test_manual_status_is_not_overwritten_by_new_photos(
