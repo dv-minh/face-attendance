@@ -23,7 +23,7 @@ face-attendance/
 ├── .env, .env.example       # cấu hình + tài khoản admin (không commit); file mẫu (commit)
 ├── ui/                      # tầng giao diện Streamlit
 │   ├── auth.py              # đăng nhập admin
-│   ├── components.py        # chọn lớp, chọn sinh viên, ảnh có khung + tooltip (Plotly)
+│   ├── components.py        # session CSDL, nạp model (cache_resource), chọn lớp/SV, ảnh có khung + tooltip (Plotly), số liệu và danh sách có mặt/vắng
 │   └── pages/
 │       ├── profile.py       # SV: ảnh mẫu, lịch sử, gửi yêu cầu thay ảnh
 │       ├── sessions.py      # SV: kết quả từng buổi, gửi khiếu nại
@@ -38,7 +38,8 @@ face-attendance/
 │   ├── recognition/imaging.py   # đọc ảnh (EXIF), cắt mặt, thu nhỏ bản hiển thị, nén bản lưu trữ
 │   ├── recognition/engine.py    # bọc InsightFace: ảnh → danh sách mặt (bbox, vector)
 │   ├── recognition/matching.py  # cosine, ghép cặp 1–1, gộp nhiều ảnh (hàm thuần)
-│   └── services/            # classes.py (lớp, SV) · templates.py (ô ảnh mẫu, yêu cầu thay ảnh)
+│   └── services/            # __init__.py (ServiceError: lỗi nghiệp vụ, thông điệp tiếng Việt để giao diện hiện thẳng)
+│                            # classes.py (lớp, SV) · templates.py (ô ảnh mẫu, yêu cầu thay ảnh)
 │                            # attendance.py (xử lý buổi, xóa ảnh, sửa tay, chạy lại + khác biệt) · claims.py
 ├── tests/                   # pytest
 └── data/                    # CSDL SQLite + ảnh, tạo khi chạy (không commit)
