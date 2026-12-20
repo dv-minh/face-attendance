@@ -22,7 +22,7 @@
 | `detected_faces` | id, run\_id, photo\_id, face\_no, x1, y1, x2, y2, embedding, crop\_key, student\_id, score, person\_key | face\_no đánh liên tục trong một lần chạy của buổi. student\_id trống = chưa xác định. person\_key: `student-<id>` cho mặt đã nhận ra, `unknown-<n>` cho người chưa xác định (gộp giữa các ảnh, đánh lại mỗi lần tính lại nên không dùng làm khóa lâu dài) |
 | `attendance` | id, session\_id, student\_id, status, source, updated\_at | status: present hoặc absent. source: auto, claim hoặc manual. Không trùng (session\_id, student\_id) |
 | `claims` | id, session\_id, student\_id, detected\_face\_id, note, status, reason, created\_at, reviewed\_at | detected\_face\_id có thể trống (khiếu nại chỉ có ghi chú). status: pending, approved, rejected hoặc cancelled (ảnh chứa mặt bị xóa, FR-12). reason: lý do từ chối hoặc hủy, hiện cho sinh viên. Mỗi (session\_id, student\_id) chỉ có 1 khiếu nại pending |
-| `change_log` | id, entity, entity\_id, old\_value, new\_value, reason, changed\_at | entity: attendance hoặc face\_template (FR-17). Với attendance, old\_value và new\_value là JSON `{"status": ..., "source": ...}`; old\_value trống khi bản ghi điểm danh mới được tạo |
+| `change_log` | id, entity, entity\_id, old\_value, new\_value, reason, changed\_at | entity: attendance hoặc face\_template (FR-17). Với attendance, old\_value và new\_value là JSON `{"status": ..., "source": ...}`; old\_value trống khi bản ghi điểm danh mới được tạo. Với face\_template: thay ô có cả old\_value và new\_value; xóa ô chỉ có old\_value (new\_value trống) |
 
 ## SQLite
 

@@ -204,6 +204,32 @@ def replace_slot(
     return template
 
 
+def clear_slot(db: Session, student_id: int, slot: int) -> None:
+    """Xóa ảnh trong một ô (gán nhầm người, ảnh xấu): ô trở về trống, các ô khác giữ nguyên.
+
+    Bản cũ chuyển is_active = False và vẫn giữ trong lịch sử như khi thay ô (FR-17);
+    kết quả các buổi đã điểm danh không bị tính lại.
+    """
+    check_slot(slot)
+    _get_student(db, student_id)
+    old = _active_by_slot(db, student_id).get(slot)
+    if old is None:
+        raise ServiceError(f"Ô {slot} chưa có ảnh.")
+    old.is_active = False
+    db.add(
+        ChangeLog(
+            entity="face_template",
+            entity_id=old.id,
+            old_value=json.dumps(
+                {"template_id": old.id, "image_key": old.image_key, "source": old.source}
+            ),
+            new_value=None,
+            reason=f"Xóa ảnh ô {slot}",
+        )
+    )
+    db.commit()
+
+
 def assign_detected_face(db: Session, face_id: int, student_id: int, slot: int) -> FaceTemplate:
     """Admin lấy một mặt trong ảnh buổi học làm ảnh mẫu, thay ô trực tiếp (FR-05)."""
     check_slot(slot)

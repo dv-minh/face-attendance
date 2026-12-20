@@ -17,7 +17,7 @@ from ui.components import (
     stored_image,
 )
 
-VIEWS = ["Lấp ô từ ảnh lớp", "Duyệt yêu cầu"]
+VIEWS = ["Lấp ô từ ảnh lớp", "Duyệt yêu cầu", "Xóa ảnh mẫu"]
 SOURCES = ["Ảnh buổi đã điểm danh", "Upload ảnh mới"]
 _VIEW_KEY = "templates_view"
 _SOURCE_KEY = "templates_source"
@@ -183,6 +183,46 @@ def _fill_section(class_id: int) -> None:
         _from_session(class_id, students)
 
 
+@st.dialog("Xóa ảnh mẫu")
+def _confirm_clear_slot(student_id: int, label: str, slot: int) -> None:
+    st.write(f"Xóa ảnh ở **ô {slot}** của **{label}**?")
+    st.caption(
+        "Ô trở về trống, các ô khác giữ nguyên. Các buổi đã điểm danh không bị tính lại; "
+        "chạy lại buổi đó nếu cần. Ảnh vẫn được giữ trong lịch sử."
+    )
+    left, right = st.columns(2)
+    if left.button("Xóa ảnh", type="primary", width="stretch"):
+        try:
+            with db_session() as db:
+                templates.clear_slot(db, student_id, slot)
+        except ServiceError as error:
+            st.error(str(error))
+            return
+        _flash(f"Đã xóa ảnh ô {slot} của {label}.")
+        st.rerun()
+    if right.button("Hủy", width="stretch"):
+        st.rerun()
+
+
+def _manage_section(students: list[Student]) -> None:
+    st.caption("Xóa ảnh mẫu gán nhầm hoặc không dùng được. Muốn đổi sang ảnh khác, dùng mục lấp ô.")
+    student = select_student(students, key="templates_manage_student")
+    if student is None:
+        return
+    with db_session() as db:
+        slots = templates.get_student_slots(db, student.id)
+    label = classes.student_label(student)
+    for column, slot in zip(st.columns(config.TEMPLATE_SLOTS), slots, strict=True):
+        with column:
+            st.markdown(f"**Ô {slot.slot}**")
+            if slot.image_key:
+                st.image(stored_image(slot.image_key), width=PREVIEW_WIDTH)
+                if st.button("Xóa ảnh", key=f"clear_{student.id}_{slot.slot}"):
+                    _confirm_clear_slot(student.id, label, slot.slot)
+            else:
+                st.caption("chưa có")
+
+
 def _review(request_id: int, approve: bool, message: str) -> None:
     try:
         with db_session() as db:
@@ -269,6 +309,10 @@ def templates_page() -> None:
         st.caption(f"Có {len(requests)} yêu cầu thay ảnh đang chờ duyệt.")
     if view == VIEWS[1]:
         _review_section(requests)
+    elif view == VIEWS[2]:
+        with db_session() as db:
+            students = classes.list_students(db, class_.id)
+        _manage_section(students)
     else:
         _fill_section(class_.id)
 
