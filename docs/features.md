@@ -62,7 +62,7 @@ Chỉ ghi khi giá trị thật sự đổi; lần đầu tạo bản ghi điể
 | Mã | Ai dùng | Yêu cầu |
 | --- | --- | --- |
 | FR-04 | Hệ thống | Mỗi sinh viên có 3 ô ảnh mẫu. Nhận diện dùng các ô đã có ảnh, cần ít nhất 1 ô. Sinh viên chưa có ô nào thì luôn bị tính vắng |
-| FR-05 | Admin | Lấp ô từ ảnh lớp: chọn ảnh của một buổi đã điểm danh hoặc upload ảnh mới; app hiện các mặt đã đánh số; admin chọn sinh viên và ô cho từng mặt. Admin thay ô trực tiếp, không cần duyệt |
+| FR-05 | Admin | Lấp ô từ ảnh lớp: chọn ảnh của một buổi đã điểm danh hoặc upload ảnh mới; app hiện các mặt đã đánh số; admin chọn sinh viên và ô cho từng mặt. Admin thay ô trực tiếp, không cần duyệt. Ảnh gán nhầm thì admin xóa riêng từng ô (mục "Xóa ảnh mẫu" ở trang Ảnh mẫu): ô trở về trống, ảnh cũ giữ trong lịch sử, các buổi đã điểm danh không bị tính lại. Sinh viên không tự xóa được vì chưa đăng nhập; muốn đổi thì gửi yêu cầu (FR-07) |
 | FR-06 | Sinh viên | Trang thông tin cá nhân: chọn lớp, chọn mình; xem 3 ô ảnh mẫu (ô trống ghi "chưa có") và trạng thái điểm danh từng buổi |
 | FR-07 | Sinh viên | Gửi yêu cầu ảnh mẫu: upload 1 ảnh và chọn ô muốn lấp hoặc thay. Ảnh phải có đúng 1 khuôn mặt. Mọi yêu cầu, kể cả lần đầu, đều chờ duyệt. Mỗi ô chỉ có 1 yêu cầu đang chờ; gửi yêu cầu mới thì yêu cầu cũ chưa duyệt bị thay |
 | FR-08 | Admin | Duyệt yêu cầu ảnh mẫu: xem ảnh mới cạnh ảnh hiện tại của ô, kèm độ giống giữa ảnh mới và các ô còn lại. Duyệt thì thay ô (ảnh cũ vẫn giữ trong lịch sử); từ chối thì giữ nguyên |

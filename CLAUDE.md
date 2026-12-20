@@ -41,6 +41,7 @@ face-attendance/
 │   └── services/            # __init__.py (ServiceError: lỗi nghiệp vụ, thông điệp tiếng Việt để giao diện hiện thẳng)
 │                            # classes.py (lớp, SV) · templates.py (ô ảnh mẫu, yêu cầu thay ảnh)
 │                            # attendance.py (xử lý buổi, xóa ảnh, sửa tay, chạy lại + khác biệt) · claims.py
+├── scripts/reset_data.py    # xóa CSDL + ảnh để test lại (python -m scripts.reset_data)
 ├── tests/                   # pytest
 └── data/                    # CSDL SQLite + ảnh, tạo khi chạy (không commit)
 ```
@@ -60,7 +61,7 @@ face-attendance/
 - Dùng vector giả 512D (float32, đã chuẩn hóa) và engine giả; không nạp model thật khi chạy `pytest`.
 
 ## Lệnh chuẩn (chạy từ thư mục `face-attendance/`)
-`streamlit run app.py` · `pytest` · `ruff check .`
+`streamlit run app.py` · `pytest` · `ruff check .` · `python -m scripts.reset_data` (xóa dữ liệu, tắt streamlit trước)
 
 ## Context Routing
 | Khi cần | Đọc |

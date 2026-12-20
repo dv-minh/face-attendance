@@ -86,6 +86,45 @@ def test_replacing_a_slot_keeps_old_template_and_logs_change(
     assert json.loads(entry.old_value or "{}")["template_id"] == old.id
 
 
+def test_clear_slot_empties_only_that_slot_and_logs_change(
+    db: Session,
+    engine: FakeEngine,
+    setup: tuple[int, Student, Student],
+    photo_bytes: bytes,
+    random_vector: Vector,
+) -> None:
+    class_id, an, _ = setup
+    engine.push(random_vector(), random_vector())
+    session = attendance.add_photos(db, engine, class_id, date(2026, 9, 7), [photo_bytes])
+    photo = attendance.get_session_result(db, session.id).photos[0]
+    first, second = templates.list_photo_faces(db, photo.photo_id)
+    wrong = templates.assign_detected_face(db, first.face_id, an.id, slot=1)
+    templates.assign_detected_face(db, second.face_id, an.id, slot=2)
+
+    templates.clear_slot(db, an.id, slot=1)
+
+    slots = templates.get_student_slots(db, an.id)
+    assert [s.image_key is not None for s in slots] == [False, True, False]
+    assert set(templates.active_embeddings(db, an.id)) == {2}
+    db.refresh(wrong)
+    assert wrong.is_active is False  # bản cũ vẫn nằm trong lịch sử
+    entry = db.scalars(
+        select(ChangeLog).where(ChangeLog.entity_id == wrong.id, ChangeLog.new_value.is_(None))
+    ).one()
+    assert json.loads(entry.old_value or "{}")["template_id"] == wrong.id
+    # Ô đã xóa lấp lại được như ô trống.
+    templates.assign_detected_face(db, first.face_id, an.id, slot=1)
+    assert len(active_templates(db, an)) == 2
+
+
+def test_clear_empty_slot_is_rejected(db: Session, setup: tuple[int, Student, Student]) -> None:
+    _, an, _ = setup
+    with pytest.raises(ServiceError):
+        templates.clear_slot(db, an.id, slot=3)
+    with pytest.raises(ServiceError):
+        templates.clear_slot(db, an.id, slot=4)
+
+
 def test_assign_rejects_student_of_another_class(
     db: Session,
     engine: FakeEngine,
