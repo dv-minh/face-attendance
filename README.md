@@ -36,6 +36,16 @@ streamlit run app.py
 
 CSDL SQLite và ảnh được tạo trong `data/` khi chạy (không commit).
 
+## Xóa dữ liệu để test lại
+
+Tắt `streamlit run app.py` trước, rồi chạy (hỏi xác nhận; thêm `--yes` để bỏ qua bước hỏi):
+
+```powershell
+python -m scripts.reset_data
+```
+
+Script xóa CSDL và toàn bộ ảnh trong `DATA_DIR`, không khôi phục được; tài khoản admin trong `.env` giữ nguyên. Lần chạy app sau tự tạo lại bảng.
+
 ## Kiểm tra
 
 ```powershell
