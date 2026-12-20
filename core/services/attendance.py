@@ -107,6 +107,13 @@ def load_display_image(image_key: str) -> DisplayImage:
     return DisplayImage(jpeg=jpeg, width=width, height=height, scale=scale)
 
 
+def load_thumbnail(image_key: str) -> bytes:
+    """JPEG thu nhỏ của ảnh đã lưu, cho lưới ảnh của buổi (bấm phóng to mới tải bản hiển thị)."""
+    image = imaging.decode_image(storage.read(image_key))
+    thumbnail, _ = imaging.resize_for_display(image, config.THUMBNAIL_MAX_SIDE)
+    return imaging.encode_jpeg(thumbnail, config.JPEG_QUALITY)
+
+
 # ---------- Buổi học ----------
 
 

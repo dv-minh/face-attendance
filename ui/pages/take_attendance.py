@@ -12,7 +12,7 @@ from ui.components import (
     class_label,
     db_session,
     get_face_engine,
-    photo_with_faces,
+    photo_gallery,
     select_class,
     select_student,
     session_counts,
@@ -178,27 +178,16 @@ def _upload_section(class_id: int, class_name: str, session_date: date) -> None:
         _confirm_process(class_id, class_name, session_date, selected)
 
 
+def _ask_delete_photo(index: int, photo: attendance.PhotoView) -> None:
+    _confirm_delete_photo(photo.photo_id, f"Ảnh {index}")
+
+
 def _results_section(result: attendance.SessionResult) -> None:
     session_counts(result)
     # Ảnh bên trái, danh sách bên phải; trên điện thoại hai cột xếp chồng, ảnh ở trên.
     photos_column, lists_column = st.columns([2, 1], gap="large")
     with photos_column:
-        if not result.photos:
-            st.info("Buổi này không còn ảnh nào.")
-        for index, photo in enumerate(result.photos, start=1):
-            name = f"Ảnh {index}"
-            # Container ngang thay cho st.columns: cột hẹp làm nút Xóa bị cắt thành "…".
-            with st.container(horizontal=True, vertical_alignment="center"):
-                st.markdown(
-                    f"**{name}** · {len(photo.faces)} mặt · tải lên {photo.uploaded_at:%H:%M}",
-                    width="stretch",
-                )
-                if st.button(
-                    "Xóa ảnh", icon=":material/delete:", key=f"delete_photo_{photo.photo_id}"
-                ):
-                    _confirm_delete_photo(photo.photo_id, name)
-            photo_with_faces(photo)
-        st.caption("Khung xanh: đã nhận ra · khung cam: chưa xác định. Chạm vào khung để xem tên.")
+        photo_gallery(result.photos, on_delete=_ask_delete_photo)
     with lists_column:
         attendance_lists(result)
 

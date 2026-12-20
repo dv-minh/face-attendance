@@ -52,7 +52,7 @@ Mỗi ngưỡng hiệu chỉnh riêng trên bộ ảnh thử, rồi chỉnh lạ
 | Ngưỡng | Dùng để | Cách chọn |
 | --- | --- | --- |
 | `MATCH_THRESHOLD` | Nhận một mặt trong ảnh lớp là một sinh viên | Cân giữa nhận nhầm và số người nhận ra: tăng thì ít nhầm hơn nhưng sót nhiều hơn (số đo ở `docs/testing.md` § Kết quả đo). Đang 0.45 |
-| `TEMPLATE_SIMILARITY_WARN` | Báo cho admin khi ảnh mẫu mới (FR-08) hoặc mặt trong khiếu nại (FR-15) không giống ô ảnh mẫu nào đang có | Chỉ để cảnh báo, không tự chặn. Đang 0.35 |
+| `TEMPLATE_SIMILARITY_WARN` | Báo cho admin khi ảnh mẫu mới (FR-08), mặt trong khiếu nại (FR-15) hoặc mặt định gán vào ô từ ảnh lớp (FR-05) không giống ô ảnh mẫu nào đang có | Chỉ để cảnh báo, không tự chặn. Đang 0.35 |
 | `GROUP_THRESHOLD` | Gộp các mặt chưa xác định giữa các ảnh của cùng buổi | Hai ảnh chụp cùng lúc nên cùng người thường rất giống nhau; chọn sao cho không gộp nhầm hai người. Đang 0.50 |
 
 ## Chỉ thêm khi kiểm thử cho thấy lỗi

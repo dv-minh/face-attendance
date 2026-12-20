@@ -1,7 +1,7 @@
 """Thành phần dùng chung giữa các trang: CSDL, engine nhận diện, chọn lớp/SV, ảnh có khung."""
 
 import base64
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 import plotly.graph_objects as go
@@ -13,10 +13,16 @@ from core.db.models import Class, Student
 from core.db.session import SessionLocal
 from core.recognition.engine import FaceEngine
 from core.services import attendance, classes
+from ui.styles import PICK_KEY, PICKED_KEY, THUMB_KEY, TRASH_KEY, ZOOM_KEY
 
 RECOGNIZED_COLOR = "#2e7d32"  # xanh: đã nhận ra
 UNKNOWN_COLOR = "#ef6c00"  # cam: chưa xác định
+HIGHLIGHT_COLOR = "#1565c0"  # xanh dương: mặt đang chọn
 PLOT_WIDTH = 1100  # bề rộng cột ảnh (2/3 trang, layout wide) trên màn hình lớn
+ZOOM_DIALOG_WIDTH = 1200  # hộp thoại phóng to ảnh (px), tự co lại trên màn hình hẹp
+ZOOM_PLOT_WIDTH = 1150  # bề rộng ảnh trong hộp thoại phóng to (trừ lề của hộp thoại)
+CARD_WIDTH = 260  # thẻ ảnh thu nhỏ trong lưới ảnh của buổi
+FACE_LEGEND = "Khung xanh: đã nhận ra · khung cam: chưa xác định. Chạm vào khung để xem số và tên."
 TABLE_ROW_HEIGHT = 35  # chiều cao một dòng của st.dataframe (kể cả dòng tiêu đề)
 LIST_HEIGHT = 600  # chiều cao khung danh sách có mặt / vắng
 
@@ -110,14 +116,25 @@ def _display_image(image_key: str) -> attendance.DisplayImage:
     return attendance.load_display_image(image_key)
 
 
-def _photo_figure(photo: attendance.PhotoView) -> go.Figure:
+@st.cache_data(show_spinner=False, max_entries=500)
+def _thumbnail_jpeg(image_key: str) -> bytes:
+    return attendance.load_thumbnail(image_key)
+
+
+def _photo_figure(
+    photo: attendance.PhotoView, plot_width: int, highlight_face_no: int | None
+) -> go.Figure:
     image = _display_image(photo.image_key)
     width, height = image.width, image.height
     source = "data:image/jpeg;base64," + base64.b64encode(image.jpeg).decode("ascii")
     figure = go.Figure(go.Image(source=source, hoverinfo="skip"))
     for face in photo.faces:
         x1, y1, x2, y2 = (value * image.scale for value in face.bbox)
-        color = RECOGNIZED_COLOR if face.student_id is not None else UNKNOWN_COLOR
+        selected = face.face_no == highlight_face_no
+        if selected:
+            color = HIGHLIGHT_COLOR
+        else:
+            color = RECOGNIZED_COLOR if face.student_id is not None else UNKNOWN_COLOR
         # Khung là vùng tô gần trong suốt: rê chuột hoặc chạm vào trong khung mới hiện chữ.
         figure.add_trace(
             go.Scatter(
@@ -125,15 +142,15 @@ def _photo_figure(photo: attendance.PhotoView) -> go.Figure:
                 y=[y1, y1, y2, y2, y1],
                 mode="lines",
                 fill="toself",
-                fillcolor="rgba(255,255,255,0.01)",
-                line={"color": color, "width": 2},
+                fillcolor="rgba(21,101,192,0.25)" if selected else "rgba(255,255,255,0.01)",
+                line={"color": color, "width": 5 if selected else 2},
                 hoveron="fills",
                 name=f"Mặt số {face.face_no}: {face.label}",
                 hoverlabel={"namelength": -1, "bgcolor": color},
                 showlegend=False,
             )
         )
-    # Ảnh luôn bám góc trên bên trái; phần thừa (nếu cột hẹp hơn PLOT_WIDTH) nằm phía dưới.
+    # Ảnh luôn bám góc trên bên trái; phần thừa (nếu khung hẹp hơn plot_width) nằm phía dưới.
     figure.update_xaxes(visible=False, range=[0, width], constrain="domain", constraintoward="left")
     figure.update_yaxes(
         visible=False,
@@ -142,22 +159,90 @@ def _photo_figure(photo: attendance.PhotoView) -> go.Figure:
         constrain="domain",
         constraintoward="top",
     )
-    # Plotly không tự co chiều cao theo tỷ lệ ảnh: đặt theo bề rộng cột ảnh trên máy tính.
+    # Plotly không tự co chiều cao theo tỷ lệ ảnh: đặt theo bề rộng khung ảnh trên máy tính.
     figure.update_layout(
         margin={"l": 0, "r": 0, "t": 0, "b": 0},
         dragmode=False,
-        height=round(PLOT_WIDTH * height / width),
+        height=round(plot_width * height / width),
     )
     return figure
 
 
-def photo_with_faces(photo: attendance.PhotoView) -> None:
-    """Ảnh chỉ có khung quanh mặt, không ghi chữ lên ảnh; số mặt và tên hiện khi rê/chạm (FR-10)."""
+def photo_with_faces(
+    photo: attendance.PhotoView,
+    plot_width: int = PLOT_WIDTH,
+    highlight_face_no: int | None = None,
+) -> None:
+    """Ảnh chỉ có khung quanh mặt, không ghi chữ lên ảnh; số mặt và tên hiện khi rê/chạm (FR-10).
+
+    `highlight_face_no` tô nổi một mặt (mặt admin đang chọn ở trang Ảnh mẫu).
+    """
     st.plotly_chart(
-        _photo_figure(photo),
+        _photo_figure(photo, plot_width, highlight_face_no),
         key=f"photo-{photo.photo_id}",
         config={"displayModeBar": False, "scrollZoom": False},
     )
+
+
+def _photo_caption(index: int, photo: attendance.PhotoView) -> str:
+    unknown = sum(1 for face in photo.faces if face.student_id is None)
+    return f"**Ảnh {index}** · {len(photo.faces)} mặt · {unknown} chưa xác định"
+
+
+@st.dialog("Xem ảnh", width=ZOOM_DIALOG_WIDTH)
+def _zoom_photo(photo: attendance.PhotoView, caption: str) -> None:
+    st.markdown(f"{caption} · tải lên {photo.uploaded_at:%H:%M}")
+    photo_with_faces(photo, ZOOM_PLOT_WIDTH)
+    st.caption(FACE_LEGEND)
+
+
+def photo_gallery(
+    photos: list[attendance.PhotoView],
+    on_delete: Callable[[int, attendance.PhotoView], None] | None = None,
+) -> None:
+    """Lưới ảnh thu nhỏ của buổi; bấm vào ảnh mới hiện ảnh có khung và tooltip (FR-10).
+
+    Có `on_delete` (admin) thì mỗi ảnh có nút thùng rác ở góc phải trên, bấm thì gọi
+    `on_delete(số thứ tự, ảnh)`. Nút phóng to và thùng rác là st.button được CSS
+    (`ui/styles.py`) đặt chồng lên ảnh theo key.
+    """
+    if not photos:
+        st.info("Buổi này không còn ảnh nào.")
+        return
+    # Container ngang tự xuống dòng: trên điện thoại thẻ không bị bóp nhỏ như trong st.columns.
+    with st.container(horizontal=True, gap="small"):
+        for index, photo in enumerate(photos, start=1):
+            caption = _photo_caption(index, photo)
+            with st.container(border=True, width=CARD_WIDTH, gap="small"):
+                with st.container(key=f"{THUMB_KEY}{photo.photo_id}"):
+                    st.image(_thumbnail_jpeg(photo.image_key), width="stretch")
+                    if st.button(":material/zoom_in:", key=f"{ZOOM_KEY}{photo.photo_id}"):
+                        _zoom_photo(photo, caption)
+                    if on_delete is not None and st.button(
+                        ":material/delete:",
+                        key=f"{TRASH_KEY}{photo.photo_id}",
+                        help="Xóa ảnh",
+                    ):
+                        on_delete(index, photo)
+                st.markdown(caption)
+
+
+def pick_face_card(
+    image: bytes,
+    caption: str,
+    key: str,
+    selected: bool,
+    on_pick: Callable[[], None],
+    width: int,
+) -> None:
+    """Ảnh mặt bấm được để chọn (không có chữ trên ảnh); mặt đang chọn có viền xanh đậm."""
+    # Thẻ gồm ảnh và chú thích đặt trong một container cố định bề rộng để đặt được vào
+    # container ngang tự xuống dòng (xem `photo_gallery`).
+    with st.container(width=width, gap="xxsmall"):
+        with st.container(key=f"{PICKED_KEY if selected else PICK_KEY}{key}"):
+            st.image(image, width="stretch")
+            st.button(":material/check_circle:", key=f"facebtn_{key}", on_click=on_pick)
+        st.caption(caption)
 
 
 def stored_image(image_key: str) -> bytes:
