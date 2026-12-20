@@ -1,7 +1,7 @@
 """Admin: lấp ô ảnh mẫu từ ảnh lớp (FR-05), duyệt yêu cầu thay ảnh của sinh viên (FR-08)."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 
 import streamlit as st
@@ -24,12 +24,16 @@ SOURCES = ["Ảnh buổi đã điểm danh", "Upload ảnh mới"]
 _VIEW_KEY = "templates_view"
 _SOURCE_KEY = "templates_source"
 _UPLOADED_KEY = "templates_uploaded_faces"
+_FOCUS_KEY = "templates_focus"
 CROP_WIDTH = 120  # bề rộng ảnh mặt trong lưới chọn
 GRID_HEIGHT = 420
 PHOTO_PLOT_WIDTH = 850  # bề rộng ảnh lớp (nửa trang, layout wide) để khung Plotly khớp chiều cao
 PREVIEW_WIDTH = 144  # ảnh mặt đang chọn và ảnh ô hiện tại trong khung so sánh
 SLOT_WIDTH = 96  # ảnh các ô hiện có của sinh viên
 SUGGESTED_FACES = 3  # số mặt giống nhất được đánh dấu "gợi ý"
+# Một bộ lọc cho cả hai phía: mặt chưa xác định đi cùng sinh viên vắng (tìm người còn thiếu),
+# mặt đã nhận ra đi cùng sinh viên có mặt (kiểm tra nhận đúng chưa).
+FOCUS = {"all": "Tất cả", "missing": "Chưa xác định · Vắng", "matched": "Đã nhận ra · Có mặt"}
 
 
 @dataclass(frozen=True)
@@ -37,7 +41,7 @@ class FaceOption:
     face_no: int
     image: bytes
     label: str  # tên đã nhận ra hoặc "chưa xác định"; ảnh upload mới thì để trống
-    student_id: int | None  # sinh viên mà app đã nhận ra mặt này (ảnh upload mới: None)
+    student_id: int | None = None  # sinh viên mà mặt này đang được nhận ra
 
 
 Assign = Callable[[int, int, int], None]  # (vị trí mặt trong danh sách, student_id, ô)
@@ -57,16 +61,36 @@ def _pick_face(face_key: str, face_no: int) -> None:
     st.session_state[face_key] = face_no
 
 
+def _face_visible(focus: str, student_id: int | None) -> bool:
+    return focus == "all" or (focus == "matched") == (student_id is not None)
+
+
+def _student_visible(focus: str, status: str) -> bool:
+    return focus == "all" or (focus == "matched") == (status == "present")
+
+
+def _focus_choice(candidates: list[templates.FaceCandidate], statuses: dict[int, str]) -> str:
+    """Bộ lọc chung cho mặt và sinh viên của buổi đang xem, kèm dòng đếm kết quả."""
+    st.session_state.setdefault(_FOCUS_KEY, "all")
+    focus = (
+        st.segmented_control("Hiển thị", options=list(FOCUS), format_func=FOCUS.get, key=_FOCUS_KEY)
+        or "all"
+    )
+    faces = sum(_face_visible(focus, c.student_id) for c in candidates)
+    students = sum(_student_visible(focus, status) for status in statuses.values())
+    st.caption(f"{faces} mặt · {students} sinh viên")
+    return focus
+
+
 def _slot_choice(student: Student, slots: list[templates.SlotView], key: str) -> int:
-    """Chọn ô, ghi rõ ô nào đã có ảnh (sẽ bị thay); mặc định là ô trống đầu tiên."""
-    filled = {slot.slot for slot in slots if slot.image_key}
-    empty = [slot.slot for slot in slots if slot.slot not in filled]
-    options = [slot.slot for slot in slots]
+    """Ô nhận ảnh: ô trống đầu tiên; chỉ hỏi khi cả các ô đều đã có ảnh (chọn ô để thay)."""
+    for slot in slots:
+        if not slot.image_key:
+            return slot.slot
     return st.radio(
-        "Gán vào ô",
-        options=options,
-        index=options.index(empty[0]) if empty else 0,
-        format_func=lambda n: f"Ô {n} · {'đã có, sẽ thay' if n in filled else 'trống'}",
+        "Các ô đều đã có ảnh, thay ảnh ở",
+        options=[slot.slot for slot in slots],
+        format_func=lambda n: f"Ô {n}",
         horizontal=True,
         key=f"{key}_{student.id}",
     )
@@ -85,14 +109,21 @@ def _show_slots(slots: list[templates.SlotView]) -> None:
                     st.caption(f"Ô {slot.slot} · trống")
 
 
-def _face_caption(face: FaceOption, scores: dict[int, float], suggested: set[int]) -> str:
+def _face_caption(
+    face: FaceOption, scores: dict[int, float], suggested: set[int], student_id: int | None
+) -> str:
     parts = [f"Số {face.face_no}"]
     if face.face_no in scores:
         parts.append(
             f"giống {scores[face.face_no]:.2f}" + (" ★" if face.face_no in suggested else "")
         )
     if face.student_id is not None:
-        parts.append(f"đang nhận là {face.label}")
+        # Mặt đang được nhận là chính sinh viên này: đối chiếu với ảnh mẫu sai người.
+        parts.append(
+            "đã nhận là sinh viên này"
+            if face.student_id == student_id
+            else f"đang nhận là {face.label}"
+        )
     return " · ".join(parts)
 
 
@@ -141,17 +172,40 @@ def _compare_and_assign(
 
 
 def _assign_form(
-    faces: list[FaceOption], students: list[Student], assign: Assign, score: Score, key: str
+    all_faces: list[FaceOption],
+    students: list[Student],
+    assign: Assign,
+    score: Score,
+    key: str,
+    focus: str = "all",
+    statuses: dict[int, str] | None = None,
 ) -> None:
-    """Chọn sinh viên → xem ảnh mẫu hiện có và chọn ô → bấm vào mặt → so sánh → gán.
+    """Chọn sinh viên → xem ảnh mẫu hiện có → bấm vào mặt → so sánh → gán.
 
     Có ảnh mẫu thì các mặt được xếp theo độ giống với sinh viên đó, giảm nhầm người.
+    `focus` lọc cả mặt lẫn sinh viên; `statuses` (có mặt / vắng theo sinh viên, chỉ có khi xem
+    ảnh của một buổi) cho biết trạng thái dùng để lọc sinh viên và ghi kèm tên.
     """
-    if not faces:
+    if not all_faces:
         st.info("Ảnh này không có mặt nào.")
         return
+    faces = [face for face in all_faces if _face_visible(focus, face.student_id)]
+    if not faces:
+        st.info("Không có mặt nào khớp bộ lọc.")
+        return
     face_key = _face_key(key)
-    student = select_student(students, label="Gán cho sinh viên", key=f"{key}_student")
+
+    notes = None
+    if statuses is not None:
+        students = [s for s in students if _student_visible(focus, statuses[s.id])]
+        notes = {sid: attendance.STATUS_LABELS[status] for sid, status in statuses.items()}
+        if not students:
+            st.info("Không có sinh viên nào khớp bộ lọc.")
+    student = (
+        select_student(students, label="Gán cho sinh viên", key=f"{key}_student", notes=notes)
+        if students
+        else None
+    )
     slots: list[templates.SlotView] = []
     scores: dict[int, float] = {}
     slot_no = 0
@@ -173,21 +227,24 @@ def _assign_form(
             for face in order:
                 pick_face_card(
                     face.image,
-                    _face_caption(face, scores, suggested),
+                    _face_caption(face, scores, suggested, student.id if student else None),
                     key=f"{key}_{face.face_no}",
                     selected=face.face_no == selected,
                     on_pick=partial(_pick_face, face_key, face.face_no),
                     width=CROP_WIDTH,
                 )
 
-    chosen = next((i for i, face in enumerate(faces) if face.face_no == selected), None)
+    # Chỉ số trong danh sách đầy đủ (không phải danh sách đã lọc): `assign` tra theo danh sách này.
+    chosen = next(
+        (i for i, face in enumerate(all_faces) if face.face_no == selected and face in faces), None
+    )
     if student is None or chosen is None:
         return
     _compare_and_assign(
-        faces[chosen],
+        all_faces[chosen],
         student,
         slots[slot_no - 1],
-        scores.get(faces[chosen].face_no),
+        scores.get(all_faces[chosen].face_no),
         assign,
         chosen,
         face_key,
@@ -228,11 +285,16 @@ def _from_session(class_id: int, students: list[Student]) -> None:
             return templates.score_faces(db, student_id, candidates)
 
     key = f"session_{photo_id}"
+    statuses = {item.student_id: item.status for item in result.present + result.absent}
+    focus = _focus_choice(candidates, statuses)
+    photo = photos[photo_id][1]
+    shown = replace(photo, faces=[f for f in photo.faces if _face_visible(focus, f.student_id)])
+
     photo_column, form_column = st.columns(2, gap="large")
     with photo_column:
         # Mặt đang chọn ở form được tô nổi để đối chiếu vị trí ngồi.
         photo_with_faces(
-            photos[photo_id][1],
+            shown,
             plot_width=PHOTO_PLOT_WIDTH,
             highlight_face_no=st.session_state.get(_face_key(key)),
         )
@@ -242,7 +304,7 @@ def _from_session(class_id: int, students: list[Student]) -> None:
             FaceOption(c.face_no, stored_image(c.crop_key), c.label, c.student_id)
             for c in candidates
         ]
-        _assign_form(options, students, assign, score, key=key)
+        _assign_form(options, students, assign, score, key=key, focus=focus, statuses=statuses)
 
 
 def _from_upload(students: list[Student]) -> None:
