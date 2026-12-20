@@ -3,11 +3,15 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+import cv2
 import numpy as np
 from insightface.app import FaceAnalysis
-from insightface.app.common import Face
+from insightface.utils.face_align import arcface_dst
+from skimage.transform import SimilarityTransform
 
 from core.recognition.imaging import BBox
+
+ARCFACE_BASE_SIZE = 112  # arcface_dst của InsightFace là tọa độ 5 điểm mốc trong ảnh 112×112
 
 
 @dataclass(frozen=True)
@@ -15,6 +19,21 @@ class DetectedFace:
     bbox: BBox
     embedding: np.ndarray
     det_score: float
+
+
+def _align_face(image: np.ndarray, landmarks: np.ndarray, size: int) -> np.ndarray | None:
+    """Căn mặt theo 5 điểm mốc về ảnh size×size đúng như ArcFace yêu cầu; None nếu không căn được.
+
+    Giống `insightface.utils.face_align.norm_crop`, nhưng dùng `SimilarityTransform.from_estimate`:
+    InsightFace 2.2 (bản mới nhất) vẫn gọi `.estimate()` đã bị scikit-image deprecate từ 0.26
+    (sẽ bỏ ở scikit-image 2.2) và in cảnh báo FutureWarning cho từng mặt.
+    """
+    transform = SimilarityTransform.from_estimate(
+        landmarks, arcface_dst * (size / ARCFACE_BASE_SIZE)
+    )
+    if not transform:
+        return None
+    return cv2.warpAffine(image, transform.params[0:2, :], (size, size), borderValue=0.0)
 
 
 class FaceEngine:
@@ -44,16 +63,16 @@ class FaceEngine:
         height, width = image.shape[:2]
         faces: list[DetectedFace] = []
         for index in range(bboxes.shape[0]):
-            face = Face(
-                bbox=bboxes[index, 0:4],
-                kps=kpss[index] if kpss is not None else None,
-                det_score=bboxes[index, 4],
-            )
-            recognizer.get(image, face)
-            x1, y1, x2, y2 = (int(round(v)) for v in face.bbox)
-            bbox = (max(0, x1), max(0, y1), min(width, x2), min(height, y2))
-            embedding = np.asarray(face.normed_embedding, dtype=np.float32)
+            aligned = _align_face(image, kpss[index], recognizer.input_size[0])
+            if aligned is None:
+                continue
+            vector = recognizer.get_feat(aligned).flatten()
+            x1, y1, x2, y2 = (int(round(v)) for v in bboxes[index, 0:4])
             faces.append(
-                DetectedFace(bbox=bbox, embedding=embedding, det_score=float(face.det_score))
+                DetectedFace(
+                    bbox=(max(0, x1), max(0, y1), min(width, x2), min(height, y2)),
+                    embedding=(vector / np.linalg.norm(vector)).astype(np.float32),
+                    det_score=float(bboxes[index, 4]),
+                )
             )
         return faces
