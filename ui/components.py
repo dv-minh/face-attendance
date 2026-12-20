@@ -73,11 +73,15 @@ def select_class(db: Session, key: str = "class_id") -> Class | None:
 
 
 def select_student(
-    students: list[Student], label: str = "Sinh viên", key: str = ""
+    students: list[Student],
+    label: str = "Sinh viên",
+    key: str = "",
+    notes: dict[int, str] | None = None,
 ) -> Student | None:
     """Chọn sinh viên, luôn hiện "mã số – họ tên" (FR-03).
 
     Có `key` thì lựa chọn được giữ khi đổi trang; mặc định chưa chọn ai.
+    `notes` (theo id sinh viên) là chú thích ghi thêm sau tên, ví dụ "có mặt" / "vắng".
     """
     if not students:
         st.info("Lớp chưa có sinh viên.")
@@ -97,7 +101,10 @@ def select_student(
     student_id = st.selectbox(
         label,
         options=list(by_id),
-        format_func=lambda sid: classes.student_label(by_id[sid]),
+        format_func=lambda sid: (
+            classes.student_label(by_id[sid])
+            + (f" · {notes[sid]}" if notes and sid in notes else "")
+        ),
         placeholder="Gõ mã số hoặc tên để tìm",
         **state,
     )
