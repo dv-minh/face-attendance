@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from core.db.models import ChangeLog, FaceTemplate, Student, TemplateRequest
 from core.services import ServiceError, attendance, classes, templates
-from tests.conftest import FakeEngine, near
+from tests.conftest import FakeEngine, add_template, near
 
 Vector = Callable[[], np.ndarray]
 
@@ -60,6 +60,36 @@ def test_assign_face_from_class_photo_enables_recognition(
     second = attendance.add_photos(db, engine, class_id, date(2026, 9, 14), [photo_bytes])
     result = attendance.get_session_result(db, second.id)
     assert [s.label for s in result.present] == ["SV01 – An", "SV02 – Bình"]
+
+
+def test_score_faces_uses_closest_slot_and_is_empty_without_templates(
+    db: Session,
+    engine: FakeEngine,
+    setup: tuple[int, Student, Student],
+    photo_bytes: bytes,
+    rng: np.random.Generator,
+    random_vector: Vector,
+) -> None:
+    class_id, an, binh = setup
+    an_face, binh_face = random_vector(), random_vector()
+    engine.push(an_face, binh_face)
+    session = attendance.add_photos(db, engine, class_id, date(2026, 9, 7), [photo_bytes])
+    photo = attendance.get_session_result(db, session.id).photos[0]
+    faces = templates.list_photo_faces(db, photo.photo_id)
+
+    # Chưa có ảnh mẫu thì không có gì để so.
+    assert templates.score_faces(db, an.id, faces) == {}
+
+    templates.assign_detected_face(db, faces[0].face_id, an.id, slot=1)
+    other_slot = random_vector()
+    add_template(db, an.id, other_slot, slot=2)
+    scores = templates.score_faces(db, an.id, faces)
+    assert scores[1] == pytest.approx(1.0, abs=1e-4)
+    assert scores[2] < 0.5
+
+    # Mặt upload mới (cùng người) cũng được chấm theo ô giống nhất, không cần vào CSDL.
+    uploaded = templates.UploadedFace(face_no=1, embedding=near(an_face, rng), crop_jpeg=b"")
+    assert templates.score_faces(db, an.id, [uploaded])[1] > 0.8
 
 
 def test_replacing_a_slot_keeps_old_template_and_logs_change(

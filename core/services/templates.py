@@ -5,6 +5,7 @@ Thay ô thì bản cũ chuyển is_active = False (giữ trong lịch sử) và 
 """
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -49,6 +50,7 @@ class FaceCandidate:
     crop_key: str
     student_id: int | None
     label: str
+    embedding: np.ndarray
 
 
 @dataclass(frozen=True)
@@ -154,9 +156,26 @@ def list_photo_faces(db: Session, photo_id: int) -> list[FaceCandidate]:
             crop_key=face.crop_key,
             student_id=face.student_id,
             label=labels.get(face.student_id or 0, "chưa xác định"),
+            embedding=blob_to_embedding(face.embedding),
         )
         for face in db.scalars(query)
     ]
+
+
+def score_faces(
+    db: Session, student_id: int, faces: Sequence[FaceCandidate | UploadedFace]
+) -> dict[int, float]:
+    """Độ giống của từng mặt (theo số mặt) với ảnh mẫu đang có của sinh viên, lấy ô giống nhất.
+
+    Giúp admin gán đúng người (FR-05); trả về rỗng nếu sinh viên chưa có ô nào để so.
+    """
+    slot_vectors = active_embeddings(db, student_id)
+    if not slot_vectors or not faces:
+        return {}
+    scores = matching.cosine_similarity(
+        np.stack([face.embedding for face in faces]), np.stack(list(slot_vectors.values()))
+    )
+    return {face.face_no: float(row.max()) for face, row in zip(faces, scores, strict=True)}
 
 
 # ---------- Thay ô ----------

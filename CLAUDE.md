@@ -23,10 +23,11 @@ face-attendance/
 ├── .env, .env.example       # cấu hình + tài khoản admin (không commit); file mẫu (commit)
 ├── ui/                      # tầng giao diện Streamlit
 │   ├── auth.py              # đăng nhập admin
-│   ├── components.py        # session CSDL, nạp model (cache_resource), chọn lớp/SV, ảnh có khung + tooltip (Plotly), số liệu và danh sách có mặt/vắng
+│   ├── components.py        # session CSDL, nạp model (cache_resource), chọn lớp/SV, lưới ảnh thu nhỏ + hộp phóng to có khung và tooltip (Plotly), số liệu và danh sách có mặt/vắng
+│   ├── styles.py            # CSS chung (nạp trong app.py): căn giữa hộp thoại, nút chồng lên thẻ ảnh và thẻ mặt
 │   └── pages/
 │       ├── profile.py       # SV: ảnh mẫu, lịch sử, gửi yêu cầu thay ảnh
-│       ├── sessions.py      # SV: kết quả từng buổi, gửi khiếu nại
+│       ├── sessions.py      # SV: kết quả từng buổi, gửi khiếu nại (hộp thoại)
 │       ├── classes.py       # admin: lớp, sinh viên
 │       ├── templates.py     # admin: lấp ô từ ảnh lớp, duyệt yêu cầu thay ảnh
 │       ├── take_attendance.py  # admin: upload + xác nhận, xóa ảnh, sửa tay, chạy lại

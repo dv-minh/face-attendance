@@ -4,6 +4,7 @@ import streamlit as st
 
 from core.db.session import init_db
 from ui.auth import is_admin, login_page, logout_page
+from ui.styles import inject_styles
 
 
 @st.cache_resource
@@ -23,6 +24,7 @@ def home_page() -> None:
 
 def main() -> None:
     st.set_page_config(page_title="Điểm danh khuôn mặt", page_icon="📸", layout="wide")
+    inject_styles()
     _prepare_database()
 
     home = st.Page(home_page, title="Trang chủ", icon="🏠", default=True)
